@@ -1,0 +1,22 @@
+DELIVERY_MODE_SHADOW = "shadow"
+DELIVERY_MODE_LIVE = "live"
+
+NOTIFY_STATE_PENDING = "pending"
+NOTIFY_STATE_SENT = "sent"
+NOTIFY_STATE_SUPPRESSED = "suppressed"
+NOTIFY_STATE_FAILED = "failed"
+
+SOURCE_WEBHOOK = "webhook"
+SOURCE_POLLER = "poller"
+SOURCE_BACKFILL = "backfill"
+
+TRIGGER_NEW_ISSUE = "new_issue"
+
+STATUS_OPEN = "open"
+STATUS_RESOLVED = "resolved"
+STATUS_IGNORED = "ignored"
+STATUS_ARCHIVED = "archived"
+
+ANALYSIS_STATUS_PENDING = "pending"
+ANALYSIS_STATUS_COMPLETED = "completed"
+ANALYSIS_STATUS_FAILED = "failed"
