@@ -9,6 +9,7 @@ dependencies = [
     "celery[redis]>=5.3",
     "redis>=5.0",
     "requests>=2.31",
+    "python-dotenv>=1.0",
 ]
 
 [project.optional-dependencies]
