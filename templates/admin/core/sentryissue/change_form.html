@@ -1,0 +1,9 @@
+{% extends "admin/change_form.html" %}
+{% load admin_urls %}
+
+{% block object-tools-items %}
+{{ block.super }}
+<li><a href="{% url 'admin:core_sentryissue_run_analysis' original.pk %}">Run analysis now</a></li>
+<li><a href="{% url 'admin:core_sentryissue_run_analysis_send' original.pk %}">Run analysis + send Telegram</a></li>
+<li><a href="{% url 'admin:core_sentryissue_send_latest_notification' original.pk %}">Send latest notification</a></li>
+{% endblock %}

@@ -22,9 +22,9 @@ from .sentry_client import SentryClient
 from .services import (
     build_analysis_payload,
     extract_environment,
-    format_telegram_message,
     is_prod_environment,
     normalize_issue,
+    render_telegram_message,
     sanitize_issue_event_for_ai,
     upsert_issue_from_normalized,
 )
@@ -104,6 +104,80 @@ def process_sentry_issue(self, issue_id, source="webhook", seeded=False, trigger
         send_telegram_notification.delay(run.id)
 
 
+@shared_task(bind=True, max_retries=3, default_retry_delay=60)
+def reanalyze_sentry_issue(
+    self, sentry_issue_id, trigger="admin_reanalyze", send_notification=False
+):
+    """Re-analyze an existing Sentry issue from admin or manual trigger."""
+    client = SentryClient()
+
+    issue_detail = client.get_issue_detail(sentry_issue_id)
+    if issue_detail is None:
+        logger.warning("Reanalyze: failed to fetch issue detail for %s", sentry_issue_id)
+        return
+
+    event = client.get_representative_event(sentry_issue_id, environment="PROD")
+    if event is None:
+        logger.warning(
+            "Reanalyze: failed to fetch representative event for issue %s", sentry_issue_id
+        )
+        return
+
+    env = extract_environment(event)
+    if not is_prod_environment(env):
+        logger.info("Reanalyze: ignoring non-prod issue %s (env=%s)", sentry_issue_id, env)
+        return
+
+    normalized = normalize_issue(issue_detail, event, trigger)
+    issue, created = upsert_issue_from_normalized(normalized, trigger, seeded=False)
+
+    if not created:
+        # Update mutable fields for existing issue
+        issue.last_seen = normalized["last_seen"]
+        issue.event_count = normalized["event_count"]
+        issue.user_count = normalized["user_count"]
+        issue.status = normalized["status"]
+        issue.save(update_fields=["last_seen", "event_count", "user_count", "status", "updated_at"])
+
+    # Always run fresh analysis
+    sanitized = sanitize_issue_event_for_ai(event)
+    payload = build_analysis_payload(issue, sanitized)
+
+    ai_client = DeepSeekClient()
+    prompt_context = ai_client.build_prompt_context(payload)
+
+    run = AnalysisRun.objects.create(
+        issue=issue,
+        trigger=trigger,
+        delivery_mode=settings.SENTRY_DELIVERY_MODE,
+        status=ANALYSIS_STATUS_PENDING,
+        model=settings.LLM_MODEL,
+        prompt_version=prompt_context["prompt_version"],
+        input_snapshot_json=payload,
+    )
+
+    try:
+        result, prompt_version = ai_client.analyze_issue(payload)
+        run.prompt_version = prompt_version
+        run.status = ANALYSIS_STATUS_COMPLETED
+        run.result_json = result
+        run.save()
+    except AIClientError as exc:
+        logger.error("Reanalyze AI failed for issue %s: %s", sentry_issue_id, exc)
+        run.status = ANALYSIS_STATUS_FAILED
+        run.error_summary = str(exc)
+        run.save()
+        return
+
+    issue.analyzed_at = timezone.now()
+    issue.save(update_fields=["analyzed_at"])
+
+    if send_notification and settings.SENTRY_DELIVERY_MODE == DELIVERY_MODE_LIVE:
+        send_telegram_notification.delay(run.id)
+
+    logger.info("Reanalyze complete for issue %s, run %s", sentry_issue_id, run.id)
+
+
 @shared_task
 def poll_sentry_issues():
     """Poll Sentry for new issues and enqueue them for processing."""
@@ -139,13 +213,14 @@ def send_telegram_notification(self, analysis_run_id):
         return
 
     issue = run.issue
-    text = format_telegram_message(issue, run)
+    text, template_version = render_telegram_message(issue, run)
 
     delivery = TelegramDelivery.objects.create(
         analysis_run=run,
         chat_id=settings.TELEGRAM_CHAT_ID,
         status=NOTIFY_STATE_PENDING,
         message_text=text,
+        template_version=template_version,
     )
 
     try:

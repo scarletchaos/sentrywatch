@@ -2,6 +2,7 @@ import hashlib
 import hmac
 import html
 import logging
+import re
 
 from django.conf import settings
 from django.utils.dateparse import parse_datetime
@@ -12,6 +13,20 @@ from .constants import (
 from .models import AnalysisRun, SentryIssue
 
 logger = logging.getLogger(__name__)
+
+ALLOWED_NOTIFICATION_PLACEHOLDERS = {
+    "title",
+    "project",
+    "level",
+    "environment",
+    "error_type",
+    "error_value",
+    "likely_cause",
+    "impact",
+    "next_step",
+    "confidence",
+    "permalink",
+}
 
 SAFE_TAGS = (
     "environment",
@@ -226,31 +241,84 @@ def _truncate(text: str, max_len: int) -> str:
     return text
 
 
-def format_telegram_message(issue: SentryIssue, run: AnalysisRun) -> str:
-    """Build HTML-formatted message for Telegram."""
-    result_json = run.result_json or {}
-    likely_cause = result_json.get("likely_cause", "")
-    impact = result_json.get("impact", "")
-    next_step = result_json.get("next_step", "")
-    confidence = result_json.get("confidence", "")
+def get_active_notification_template(key="telegram_issue_notification"):
+    from .models import NotificationTemplate
 
+    try:
+        return NotificationTemplate.objects.get(key=key, is_active=True)
+    except NotificationTemplate.DoesNotExist:
+        return None
+
+
+CONFIDENCE_LABELS_RU = {
+    "low": "низкая",
+    "medium": "средняя",
+    "high": "высокая",
+}
+
+
+def build_telegram_message_context(issue, run):
+    result_json = run.result_json or {}
     input_snapshot = run.input_snapshot_json or {}
     event_summary = input_snapshot.get("event_summary", {})
-    error_type = event_summary.get("error_type", "") or ""
-    error_value = event_summary.get("error_value", "") or ""
 
-    truncated_title = _truncate(issue.title, 160)
-    truncated_error_value = _truncate(error_value, 220)
-    truncated_likely_cause = _truncate(likely_cause, 280)
-    truncated_impact = _truncate(impact, 220)
-    truncated_next_step = _truncate(next_step, 220)
+    confidence_raw = result_json.get("confidence", "") or ""
+    confidence = CONFIDENCE_LABELS_RU.get(confidence_raw, confidence_raw)
+
+    return {
+        "title": _truncate(issue.title, 160),
+        "project": issue.project_slug,
+        "level": issue.level,
+        "environment": issue.environment,
+        "error_type": event_summary.get("error_type", "") or "",
+        "error_value": _truncate(event_summary.get("error_value", "") or "", 2000),
+        "likely_cause": _truncate(result_json.get("likely_cause", ""), 280),
+        "impact": _truncate(result_json.get("impact", ""), 220),
+        "next_step": _truncate(result_json.get("next_step", ""), 220),
+        "confidence": confidence,
+        "confidence_raw": confidence_raw,
+        "permalink": issue.permalink,
+    }
+
+
+def render_telegram_message(issue, run):
+    template = get_active_notification_template()
+    context = build_telegram_message_context(issue, run)
+
+    if template:
+        text = template.body_template
+        for key, value in context.items():
+            text = text.replace(f"{{{{ {key} }}}}", html.escape(str(value)))
+            text = text.replace(f"{{{{{key}}}}}", html.escape(str(value)))
+        # Clean up remaining unknown placeholders
+        text = re.sub(r"\{\{\s*\w+\s*\}\}", "", text)
+        # Clean up repeated blank lines
+        lines = text.split("\n")
+        cleaned = []
+        prev_blank = False
+        for line in lines:
+            is_blank = not line.strip()
+            if is_blank and prev_blank:
+                continue
+            cleaned.append(line)
+            prev_blank = is_blank
+        text = "\n".join(cleaned).rstrip()
+        return text, template.version
+
+    # Builtin fallback (refactored from current format_telegram_message)
+    likely_cause = context["likely_cause"]
+    impact = context["impact"]
+    next_step = context["next_step"]
+    confidence = context["confidence"]
+    error_type = context["error_type"]
+    error_value = context["error_value"]
 
     lines = [
         "<b>New PROD Sentry issue</b>",
         "",
-        f"<b>{html.escape(truncated_title)}</b>",
+        f"<b>{html.escape(context['title'])}</b>",
         "",
-        f"<code>{html.escape(issue.project_slug)}</code> | <code>{html.escape(issue.level)}</code> | <code>{html.escape(issue.environment)}</code>",
+        f"<code>{html.escape(context['project'])}</code> | <code>{html.escape(context['level'])}</code> | <code>{html.escape(context['environment'])}</code>",
     ]
 
     if error_type:
@@ -258,7 +326,7 @@ def format_telegram_message(issue: SentryIssue, run: AnalysisRun) -> str:
             [
                 "",
                 "<b>Error</b>",
-                f"<code>{html.escape(error_type)}</code>: {html.escape(truncated_error_value)}",
+                f"<code>{html.escape(error_type)}</code>: {html.escape(error_value)}",
             ]
         )
 
@@ -266,19 +334,25 @@ def format_telegram_message(issue: SentryIssue, run: AnalysisRun) -> str:
         [
             "",
             "<b>Likely cause</b>",
-            html.escape(truncated_likely_cause),
+            html.escape(likely_cause),
             "",
             "<b>Impact</b>",
-            html.escape(truncated_impact),
+            html.escape(impact),
             "",
             "<b>Next step</b>",
-            html.escape(truncated_next_step),
+            html.escape(next_step),
             "",
             f"<b>Confidence:</b> <code>{html.escape(confidence)}</code>",
         ]
     )
 
-    if issue.permalink:
-        lines.append(f'<a href="{html.escape(issue.permalink)}">Open in Sentry</a>')
+    if context["permalink"]:
+        lines.append(f'<a href="{html.escape(context["permalink"])}">Open in Sentry</a>')
 
-    return "\n".join(lines).rstrip()
+    return "\n".join(lines).rstrip(), "builtin-v1"
+
+
+def format_telegram_message(issue: SentryIssue, run: AnalysisRun) -> str:
+    """Build HTML-formatted message for Telegram."""
+    text, _ = render_telegram_message(issue, run)
+    return text

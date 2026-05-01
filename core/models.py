@@ -92,6 +92,7 @@ class TelegramDelivery(models.Model):
     telegram_message_id = models.CharField(max_length=128, blank=True)
     message_text = models.TextField(blank=True)
     error_summary = models.TextField(blank=True)
+    template_version = models.CharField(max_length=32, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -100,6 +101,62 @@ class TelegramDelivery(models.Model):
 
     def __str__(self):
         return f"TelegramDelivery({self.id}, run={self.analysis_run_id})"
+
+
+class NotificationTemplate(models.Model):
+    key = models.CharField(max_length=64, unique=True)
+    version = models.CharField(max_length=32)
+    body_template = models.TextField()
+    is_active = models.BooleanField(default=False)
+    notes = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["key"],
+                condition=models.Q(is_active=True),
+                name="unique_active_notification_template_per_key",
+            )
+        ]
+
+    def __str__(self):
+        return f"NotificationTemplate({self.key} v{self.version})"
+
+    def clean(self):
+        from django.core.exceptions import ValidationError
+
+        if self.is_active:
+            required = ["{{ title }}", "{{ likely_cause }}"]
+            for placeholder in required:
+                if placeholder not in self.body_template:
+                    raise ValidationError(
+                        {"body_template": f"Must contain {placeholder} placeholder"}
+                    )
+            import re
+
+            found = set(re.findall(r"\{\{\s*(\w+)\s*\}\}", self.body_template))
+            allowed = {
+                "title",
+                "project",
+                "level",
+                "environment",
+                "error_type",
+                "error_value",
+                "likely_cause",
+                "impact",
+                "next_step",
+                "confidence",
+                "confidence_raw",
+                "permalink",
+            }
+            unknown = found - allowed
+            if unknown:
+                raise ValidationError(
+                    {"body_template": f"Unknown placeholders: {', '.join(unknown)}"}
+                )
 
 
 class PromptTemplate(models.Model):
