@@ -70,29 +70,32 @@ def process_sentry_issue(self, issue_id, source="webhook", seeded=False, trigger
     sanitized = sanitize_issue_event_for_ai(event)
     payload = build_analysis_payload(issue, sanitized)
 
+    ai_client = DeepSeekClient()
+    prompt_context = ai_client.build_prompt_context(payload)
+
     run = AnalysisRun.objects.create(
         issue=issue,
         trigger=trigger,
         delivery_mode=settings.SENTRY_DELIVERY_MODE,
         status=ANALYSIS_STATUS_PENDING,
         model=settings.LLM_MODEL,
-        prompt_version="v1",
+        prompt_version=prompt_context["prompt_version"],
         input_snapshot_json=payload,
     )
 
     try:
-        ai_client = DeepSeekClient()
-        result = ai_client.analyze_issue(payload)
+        result, prompt_version = ai_client.analyze_issue(payload)
+        # Store actual version used (may differ from context if fallback happened during retry)
+        run.prompt_version = prompt_version
+        run.status = ANALYSIS_STATUS_COMPLETED
+        run.result_json = result
+        run.save()
     except AIClientError as exc:
         logger.error("AI analysis failed for issue %s: %s", issue_id, exc)
         run.status = ANALYSIS_STATUS_FAILED
         run.error_summary = str(exc)
         run.save()
         return
-
-    run.status = ANALYSIS_STATUS_COMPLETED
-    run.result_json = result
-    run.save()
 
     issue.analyzed_at = timezone.now()
     issue.save(update_fields=["analyzed_at"])
@@ -136,7 +139,7 @@ def send_telegram_notification(self, analysis_run_id):
         return
 
     issue = run.issue
-    text = format_telegram_message(issue, run.result_json)
+    text = format_telegram_message(issue, run)
 
     delivery = TelegramDelivery.objects.create(
         analysis_run=run,

@@ -4,7 +4,7 @@ import hmac
 import pytest
 
 from core.constants import NOTIFY_STATE_PENDING
-from core.models import SentryIssue
+from core.models import AnalysisRun, SentryIssue
 from core.services import (
     build_analysis_payload,
     compute_payload_hash,
@@ -266,22 +266,163 @@ def test_build_analysis_payload():
     assert payload["event_summary"] == sanitized
 
 
-def test_format_telegram_message():
-    issue = SentryIssue(
+@pytest.mark.django_db
+def test_format_telegram_message_html_structure():
+    issue = SentryIssue.objects.create(
         sentry_issue_id="8",
         project_slug="my-proj",
         environment="PROD",
-        title="Something <bad>",
+        level="error",
+        title="Something bad",
         permalink="https://sentry.io/issues/8/",
     )
-    result = {
-        "likely_cause": "A <bug>",
-        "impact": "High",
-        "next_step": "Fix <it>",
-        "confidence": "high",
-    }
-    text = format_telegram_message(issue, result)
-    assert "Something &lt;bad&gt;" in text
-    assert "A &lt;bug&gt;" in text
-    assert "Fix &lt;it&gt;" in text
-    assert "https://sentry.io/issues/8/" in text
+    run = AnalysisRun.objects.create(
+        issue=issue,
+        result_json={
+            "likely_cause": "A bug",
+            "impact": "High",
+            "next_step": "Fix it",
+            "confidence": "high",
+        },
+        input_snapshot_json={
+            "event_summary": {
+                "error_type": "ValueError",
+                "error_value": "oops",
+            }
+        },
+    )
+    text = format_telegram_message(issue, run)
+    assert "<b>New PROD Sentry issue</b>" in text
+    assert "<code>my-proj</code>" in text
+    assert '<a href="https://sentry.io/issues/8/">Open in Sentry</a>' in text
+
+
+@pytest.mark.django_db
+def test_format_telegram_message_escapes_html():
+    issue = SentryIssue.objects.create(
+        sentry_issue_id="9",
+        project_slug="my-proj",
+        environment="PROD",
+        level="error",
+        title="Title",
+        permalink="",
+    )
+    run = AnalysisRun.objects.create(
+        issue=issue,
+        result_json={
+            "likely_cause": '<script>alert("xss")</script>',
+            "impact": "High",
+            "next_step": "Fix it",
+            "confidence": "high",
+        },
+        input_snapshot_json={"event_summary": {}},
+    )
+    text = format_telegram_message(issue, run)
+    assert "<script>" not in text
+    assert "&lt;script&gt;alert(&quot;xss&quot;)&lt;/script&gt;" in text
+
+
+@pytest.mark.django_db
+def test_format_telegram_message_includes_error_block():
+    issue = SentryIssue.objects.create(
+        sentry_issue_id="10",
+        project_slug="my-proj",
+        environment="PROD",
+        level="error",
+        title="Title",
+        permalink="",
+    )
+    run = AnalysisRun.objects.create(
+        issue=issue,
+        result_json={
+            "likely_cause": "A bug",
+            "impact": "High",
+            "next_step": "Fix it",
+            "confidence": "high",
+        },
+        input_snapshot_json={
+            "event_summary": {
+                "error_type": "ValueError",
+                "error_value": "invalid value",
+            }
+        },
+    )
+    text = format_telegram_message(issue, run)
+    assert "<b>Error</b>" in text
+    assert "<code>ValueError</code>: invalid value" in text
+
+
+@pytest.mark.django_db
+def test_format_telegram_message_omits_error_block():
+    issue = SentryIssue.objects.create(
+        sentry_issue_id="11",
+        project_slug="my-proj",
+        environment="PROD",
+        level="error",
+        title="Title",
+        permalink="",
+    )
+    run = AnalysisRun.objects.create(
+        issue=issue,
+        result_json={
+            "likely_cause": "A bug",
+            "impact": "High",
+            "next_step": "Fix it",
+            "confidence": "high",
+        },
+        input_snapshot_json={"event_summary": {}},
+    )
+    text = format_telegram_message(issue, run)
+    assert "<b>Error</b>" not in text
+
+
+@pytest.mark.django_db
+def test_format_telegram_message_truncates_long_fields():
+    issue = SentryIssue.objects.create(
+        sentry_issue_id="12",
+        project_slug="my-proj",
+        environment="PROD",
+        level="error",
+        title="x" * 200,
+        permalink="",
+    )
+    run = AnalysisRun.objects.create(
+        issue=issue,
+        result_json={
+            "likely_cause": "y" * 300,
+            "impact": "z" * 250,
+            "next_step": "w" * 250,
+            "confidence": "high",
+        },
+        input_snapshot_json={"event_summary": {}},
+    )
+    text = format_telegram_message(issue, run)
+    assert "x" * 160 + "..." in text
+    assert "y" * 280 + "..." in text
+    assert "z" * 220 + "..." in text
+    assert "w" * 220 + "..." in text
+
+
+@pytest.mark.django_db
+def test_format_telegram_message_omits_link_without_permalink():
+    issue = SentryIssue.objects.create(
+        sentry_issue_id="13",
+        project_slug="my-proj",
+        environment="PROD",
+        level="error",
+        title="Title",
+        permalink="",
+    )
+    run = AnalysisRun.objects.create(
+        issue=issue,
+        result_json={
+            "likely_cause": "A bug",
+            "impact": "High",
+            "next_step": "Fix it",
+            "confidence": "high",
+        },
+        input_snapshot_json={"event_summary": {}},
+    )
+    text = format_telegram_message(issue, run)
+    assert "<a href=" not in text
+    assert "Open in Sentry" not in text

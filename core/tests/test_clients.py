@@ -54,6 +54,7 @@ def deepseek_client(monkeypatch):
     return DeepSeekClient()
 
 
+@pytest.mark.django_db
 @responses.activate
 def test_deepseek_client_analyze_issue(deepseek_client):
     url = "https://api.deepseek.com/chat/completions"
@@ -73,10 +74,12 @@ def test_deepseek_client_analyze_issue(deepseek_client):
         status=200,
     )
 
-    result = deepseek_client.analyze_issue({"issue_id": "1"})
+    result, version = deepseek_client.analyze_issue({"issue_id": "1"})
     assert result["confidence"] == "high"
+    assert version == "builtin-v1"
 
 
+@pytest.mark.django_db
 @responses.activate
 def test_deepseek_client_invalid_json_repair(deepseek_client):
     url = "https://api.deepseek.com/chat/completions"
@@ -104,10 +107,12 @@ def test_deepseek_client_invalid_json_repair(deepseek_client):
         status=200,
     )
 
-    result = deepseek_client.analyze_issue({"issue_id": "1"})
+    result, version = deepseek_client.analyze_issue({"issue_id": "1"})
     assert result["confidence"] == "medium"
+    assert version == "builtin-v1"
 
 
+@pytest.mark.django_db
 @responses.activate
 def test_deepseek_client_repair_fails(deepseek_client):
     url = "https://api.deepseek.com/chat/completions"

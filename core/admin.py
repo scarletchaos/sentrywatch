@@ -1,6 +1,13 @@
 from django.contrib import admin
 
-from .models import AnalysisRun, PollerCursor, SentryIssue, TelegramDelivery, WebhookReceipt
+from .models import (
+    AnalysisRun,
+    PollerCursor,
+    PromptTemplate,
+    SentryIssue,
+    TelegramDelivery,
+    WebhookReceipt,
+)
 
 
 @admin.register(SentryIssue)
@@ -48,3 +55,11 @@ class TelegramDeliveryAdmin(admin.ModelAdmin):
     list_filter = ("status",)
     list_display = ("analysis_run", "chat_id", "status", "created_at")
     search_fields = ("analysis_run__issue__sentry_issue_id",)
+
+
+@admin.register(PromptTemplate)
+class PromptTemplateAdmin(admin.ModelAdmin):
+    list_display = ("key", "version", "is_active", "updated_at")
+    list_filter = ("key", "is_active")
+    search_fields = ("key", "version")
+    readonly_fields = ("created_at", "updated_at")

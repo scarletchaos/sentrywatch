@@ -24,6 +24,11 @@ def mock_sentry_client():
 def mock_deepseek_client():
     with patch("core.tasks.DeepSeekClient") as MockClient:
         instance = MockClient.return_value
+        instance.build_prompt_context.return_value = {
+            "system_prompt": "sys",
+            "user_prompt": "user",
+            "prompt_version": "builtin-v1",
+        }
         yield instance
 
 
@@ -73,13 +78,16 @@ def test_process_sentry_issue_new_triggers_analysis(mock_sentry_client, mock_dee
         "tags": [{"key": "environment", "value": "PROD"}],
         "entries": [],
     }
-    mock_deepseek_client.analyze_issue.return_value = {
-        "summary": "s",
-        "likely_cause": "c",
-        "impact": "i",
-        "next_step": "n",
-        "confidence": "high",
-    }
+    mock_deepseek_client.analyze_issue.return_value = (
+        {
+            "summary": "s",
+            "likely_cause": "c",
+            "impact": "i",
+            "next_step": "n",
+            "confidence": "high",
+        },
+        "builtin-v1",
+    )
 
     process_sentry_issue("3", source="webhook", seeded=False, trigger="new_issue")
 
@@ -131,13 +139,16 @@ def test_process_sentry_issue_live_mode_sends_telegram(
         "tags": [{"key": "environment", "value": "PROD"}],
         "entries": [],
     }
-    mock_deepseek_client.analyze_issue.return_value = {
-        "summary": "s",
-        "likely_cause": "c",
-        "impact": "i",
-        "next_step": "n",
-        "confidence": "high",
-    }
+    mock_deepseek_client.analyze_issue.return_value = (
+        {
+            "summary": "s",
+            "likely_cause": "c",
+            "impact": "i",
+            "next_step": "n",
+            "confidence": "high",
+        },
+        "builtin-v1",
+    )
 
     process_sentry_issue("5", source="webhook", seeded=False, trigger="new_issue")
 
@@ -164,13 +175,16 @@ def test_process_sentry_issue_shadow_mode_no_telegram(
         "tags": [{"key": "environment", "value": "PROD"}],
         "entries": [],
     }
-    mock_deepseek_client.analyze_issue.return_value = {
-        "summary": "s",
-        "likely_cause": "c",
-        "impact": "i",
-        "next_step": "n",
-        "confidence": "high",
-    }
+    mock_deepseek_client.analyze_issue.return_value = (
+        {
+            "summary": "s",
+            "likely_cause": "c",
+            "impact": "i",
+            "next_step": "n",
+            "confidence": "high",
+        },
+        "builtin-v1",
+    )
 
     process_sentry_issue("6", source="webhook", seeded=False, trigger="new_issue")
 

@@ -9,7 +9,7 @@ from django.utils.dateparse import parse_datetime
 from .constants import (
     NOTIFY_STATE_PENDING,
 )
-from .models import SentryIssue
+from .models import AnalysisRun, SentryIssue
 
 logger = logging.getLogger(__name__)
 
@@ -219,24 +219,66 @@ def build_analysis_payload(issue: SentryIssue, sanitized_event: dict) -> dict:
     }
 
 
-def format_telegram_message(issue: SentryIssue, result_json: dict) -> str:
-    """Build compact plain text message for Telegram."""
+def _truncate(text: str, max_len: int) -> str:
+    """Truncate text to max_len characters, appending ... if truncated."""
+    if len(text) > max_len:
+        return text[:max_len] + "..."
+    return text
+
+
+def format_telegram_message(issue: SentryIssue, run: AnalysisRun) -> str:
+    """Build HTML-formatted message for Telegram."""
+    result_json = run.result_json or {}
     likely_cause = result_json.get("likely_cause", "")
     impact = result_json.get("impact", "")
     next_step = result_json.get("next_step", "")
     confidence = result_json.get("confidence", "")
 
+    input_snapshot = run.input_snapshot_json or {}
+    event_summary = input_snapshot.get("event_summary", {})
+    error_type = event_summary.get("error_type", "") or ""
+    error_value = event_summary.get("error_value", "") or ""
+
+    truncated_title = _truncate(issue.title, 160)
+    truncated_error_value = _truncate(error_value, 220)
+    truncated_likely_cause = _truncate(likely_cause, 280)
+    truncated_impact = _truncate(impact, 220)
+    truncated_next_step = _truncate(next_step, 220)
+
     lines = [
-        "New Sentry issue",
+        "<b>New PROD Sentry issue</b>",
         "",
-        f"Project: {html.escape(issue.project_slug)}",
-        f"Env: {html.escape(issue.environment)}",
-        f"Issue: {html.escape(issue.title)}",
-        f"Cause: {html.escape(likely_cause)}",
-        f"Impact: {html.escape(impact)}",
-        f"Next: {html.escape(next_step)}",
-        f"Confidence: {html.escape(confidence)}",
+        f"<b>{html.escape(truncated_title)}</b>",
         "",
-        f"Sentry: {html.escape(issue.permalink)}",
+        f"<code>{html.escape(issue.project_slug)}</code> | <code>{html.escape(issue.level)}</code> | <code>{html.escape(issue.environment)}</code>",
     ]
-    return "\n".join(lines)
+
+    if error_type:
+        lines.extend(
+            [
+                "",
+                "<b>Error</b>",
+                f"<code>{html.escape(error_type)}</code>: {html.escape(truncated_error_value)}",
+            ]
+        )
+
+    lines.extend(
+        [
+            "",
+            "<b>Likely cause</b>",
+            html.escape(truncated_likely_cause),
+            "",
+            "<b>Impact</b>",
+            html.escape(truncated_impact),
+            "",
+            "<b>Next step</b>",
+            html.escape(truncated_next_step),
+            "",
+            f"<b>Confidence:</b> <code>{html.escape(confidence)}</code>",
+        ]
+    )
+
+    if issue.permalink:
+        lines.append(f'<a href="{html.escape(issue.permalink)}">Open in Sentry</a>')
+
+    return "\n".join(lines).rstrip()

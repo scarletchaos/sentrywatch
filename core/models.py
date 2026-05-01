@@ -100,3 +100,35 @@ class TelegramDelivery(models.Model):
 
     def __str__(self):
         return f"TelegramDelivery({self.id}, run={self.analysis_run_id})"
+
+
+class PromptTemplate(models.Model):
+    key = models.CharField(max_length=64, unique=True)
+    version = models.CharField(max_length=32)
+    system_prompt = models.TextField()
+    user_prompt_template = models.TextField()
+    is_active = models.BooleanField(default=False)
+    notes = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["key"],
+                condition=models.Q(is_active=True),
+                name="unique_active_prompt_per_key",
+            )
+        ]
+
+    def __str__(self):
+        return f"PromptTemplate({self.key} v{self.version})"
+
+    def clean(self):
+        from django.core.exceptions import ValidationError
+
+        if self.is_active and "{{ payload_json }}" not in self.user_prompt_template:
+            raise ValidationError(
+                {"user_prompt_template": "Must contain {{ payload_json }} placeholder"}
+            )

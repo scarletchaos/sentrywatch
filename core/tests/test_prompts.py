@@ -1,0 +1,149 @@
+import json
+from unittest.mock import patch
+
+import pytest
+import responses
+from django.conf import settings
+from django.core.exceptions import ValidationError
+
+from core.ai_client import DeepSeekClient
+from core.models import AnalysisRun, PromptTemplate, SentryIssue
+from core.tasks import process_sentry_issue
+
+
+@pytest.mark.django_db
+def test_prompt_template_validation_missing_placeholder():
+    template = PromptTemplate(
+        key="sentry_issue_analysis",
+        version="v1",
+        system_prompt="You are an analyzer.",
+        user_prompt_template="No placeholder here",
+        is_active=True,
+    )
+    with pytest.raises(ValidationError) as exc_info:
+        template.full_clean()
+    assert "payload_json" in str(exc_info.value)
+
+
+@pytest.mark.django_db
+def test_prompt_template_validation_valid():
+    template = PromptTemplate(
+        key="sentry_issue_analysis",
+        version="v1",
+        system_prompt="You are an analyzer.",
+        user_prompt_template="Analyze this: {{ payload_json }}",
+        is_active=True,
+    )
+    # Should not raise
+    template.full_clean()
+    template.save()
+    assert template.id is not None
+
+
+@pytest.mark.django_db
+def test_ai_client_builtin_fallback():
+    client = DeepSeekClient()
+    payload = {"issue_id": "1", "title": "Test"}
+    context = client.build_prompt_context(payload)
+    assert context["prompt_version"] == "builtin-v1"
+    assert "Sentry issue analyzer" in context["system_prompt"]
+    assert json.dumps(payload, indent=2) in context["user_prompt"]
+
+
+@pytest.mark.django_db
+def test_ai_client_uses_db_prompt():
+    PromptTemplate.objects.create(
+        key="sentry_issue_analysis",
+        version="custom-v2",
+        system_prompt="Custom system prompt",
+        user_prompt_template="Custom user prompt: {{ payload_json }}",
+        is_active=True,
+    )
+    client = DeepSeekClient()
+    payload = {"issue_id": "1", "title": "Test"}
+    context = client.build_prompt_context(payload)
+    assert context["prompt_version"] == "custom-v2"
+    assert context["system_prompt"] == "Custom system prompt"
+    assert "Custom user prompt:" in context["user_prompt"]
+    assert json.dumps(payload, indent=2) in context["user_prompt"]
+
+
+@pytest.fixture
+def deepseek_client(monkeypatch):
+    monkeypatch.setattr(settings, "LLM_BASE_URL", "https://api.deepseek.com")
+    monkeypatch.setattr(settings, "LLM_API_KEY", "key")
+    monkeypatch.setattr(settings, "LLM_MODEL", "deepseek-chat")
+    return DeepSeekClient()
+
+
+@pytest.mark.django_db
+@responses.activate
+def test_ai_client_analyze_returns_version(deepseek_client):
+    url = "https://api.deepseek.com/chat/completions"
+    raw_content = json.dumps(
+        {
+            "summary": "s",
+            "likely_cause": "c",
+            "impact": "i",
+            "next_step": "n",
+            "confidence": "high",
+        }
+    )
+    responses.add(
+        responses.POST,
+        url,
+        json={"choices": [{"message": {"content": raw_content}}]},
+        status=200,
+    )
+
+    result, version = deepseek_client.analyze_issue({"issue_id": "1"})
+    assert result["confidence"] == "high"
+    assert version == "builtin-v1"
+    assert isinstance(result, dict)
+    assert isinstance(version, str)
+
+
+@pytest.mark.django_db
+@patch("core.tasks.SentryClient")
+@patch("core.tasks.DeepSeekClient")
+def test_task_stores_prompt_version(mock_deepseek_client, mock_sentry_client):
+    # Setup SentryClient mock
+    mock_sentry_client_instance = mock_sentry_client.return_value
+    mock_sentry_client_instance.get_issue_detail.return_value = {
+        "id": "100",
+        "title": "T",
+        "project": {"slug": "proj"},
+        "level": "error",
+        "status": "unresolved",
+        "count": 1,
+        "userCount": 0,
+    }
+    mock_sentry_client_instance.get_representative_event.return_value = {
+        "tags": [{"key": "environment", "value": "PROD"}],
+        "entries": [],
+    }
+
+    # Setup DeepSeekClient mock
+    mock_ai_instance = mock_deepseek_client.return_value
+    mock_ai_instance.build_prompt_context.return_value = {
+        "system_prompt": "sys",
+        "user_prompt": "user",
+        "prompt_version": "v2",
+    }
+    mock_ai_instance.analyze_issue.return_value = (
+        {
+            "summary": "s",
+            "likely_cause": "c",
+            "impact": "i",
+            "next_step": "n",
+            "confidence": "high",
+        },
+        "v2",
+    )
+
+    process_sentry_issue("100", source="webhook", seeded=False, trigger="new_issue")
+
+    issue = SentryIssue.objects.get(sentry_issue_id="100")
+    run = AnalysisRun.objects.get(issue=issue)
+    assert run.prompt_version == "v2"
+    assert run.status == "completed"
