@@ -28,8 +28,8 @@ def test_webhook_invalid_signature(client, webhook_url, settings):
         webhook_url,
         data=raw_body,
         content_type="application/json",
-        HTTP_X_SENTRY_HOOK_SIGNATURE="sentry-hook-signature=bad",
-        HTTP_X_SENTRY_HOOK_RESOURCE="issue",
+        HTTP_SENTRY_HOOK_SIGNATURE="sentry-hook-signature=bad",
+        HTTP_SENTRY_HOOK_RESOURCE="issue",
     )
     assert response.status_code == 403
 
@@ -47,9 +47,9 @@ def test_webhook_duplicate_payload(client, webhook_url, settings):
             webhook_url,
             data=raw_body,
             content_type="application/json",
-            HTTP_X_SENTRY_HOOK_SIGNATURE=sig,
-            HTTP_X_SENTRY_HOOK_RESOURCE="issue",
-            HTTP_X_SENTRY_HOOK_REQUEST_ID="req-1",
+            HTTP_SENTRY_HOOK_SIGNATURE=sig,
+            HTTP_SENTRY_HOOK_RESOURCE="issue",
+            HTTP_SENTRY_HOOK_REQUEST_ID="req-1",
         )
         assert response.status_code == 200
         mock_task.delay.assert_not_called()
@@ -66,9 +66,9 @@ def test_webhook_non_issue_resource(client, webhook_url, settings):
             webhook_url,
             data=raw_body,
             content_type="application/json",
-            HTTP_X_SENTRY_HOOK_SIGNATURE=sig,
-            HTTP_X_SENTRY_HOOK_RESOURCE="event",
-            HTTP_X_SENTRY_HOOK_REQUEST_ID="req-2",
+            HTTP_SENTRY_HOOK_SIGNATURE=sig,
+            HTTP_SENTRY_HOOK_RESOURCE="event",
+            HTTP_SENTRY_HOOK_REQUEST_ID="req-2",
         )
         assert response.status_code == 200
         mock_task.delay.assert_not_called()
@@ -85,9 +85,9 @@ def test_webhook_valid_issue_created(client, webhook_url, settings):
             webhook_url,
             data=raw_body,
             content_type="application/json",
-            HTTP_X_SENTRY_HOOK_SIGNATURE=sig,
-            HTTP_X_SENTRY_HOOK_RESOURCE="issue",
-            HTTP_X_SENTRY_HOOK_REQUEST_ID="req-3",
+            HTTP_SENTRY_HOOK_SIGNATURE=sig,
+            HTTP_SENTRY_HOOK_RESOURCE="issue",
+            HTTP_SENTRY_HOOK_REQUEST_ID="req-3",
         )
         assert response.status_code == 202
         mock_delay.assert_called_once()
@@ -104,9 +104,9 @@ def test_webhook_invalid_json(client, webhook_url, settings):
             webhook_url,
             data=raw_body,
             content_type="application/json",
-            HTTP_X_SENTRY_HOOK_SIGNATURE=sig,
-            HTTP_X_SENTRY_HOOK_RESOURCE="issue",
-            HTTP_X_SENTRY_HOOK_REQUEST_ID="req-4",
+            HTTP_SENTRY_HOOK_SIGNATURE=sig,
+            HTTP_SENTRY_HOOK_RESOURCE="issue",
+            HTTP_SENTRY_HOOK_REQUEST_ID="req-4",
         )
         assert response.status_code == 400
         mock_task.delay.assert_not_called()

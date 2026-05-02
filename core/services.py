@@ -49,10 +49,10 @@ SAFE_TAGS = (
 def verify_sentry_signature(raw_body: bytes, signature: str, secret: str) -> bool:
     """Verify HMAC-SHA256 signature from Sentry webhook header."""
     expected = hmac.new(secret.encode(), raw_body, hashlib.sha256).hexdigest()
-    prefix = "sentry-hook-signature="
-    if not signature.startswith(prefix):
-        return False
-    provided = signature[len(prefix) :]
+    if signature.startswith("sentry-hook-signature="):
+        provided = signature[len("sentry-hook-signature=") :]
+    else:
+        provided = signature
     return hmac.compare_digest(expected, provided)
 
 

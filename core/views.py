@@ -20,9 +20,9 @@ def sentry_webhook(request):
     if request.method != "POST":
         return JsonResponse({"error": "Method not allowed"}, status=405)
 
-    signature = request.headers.get("X-Sentry-Hook-Signature", "")
-    request_id = request.headers.get("X-Sentry-Hook-Request-ID", "")
-    resource = request.headers.get("X-Sentry-Hook-Resource", "")
+    signature = request.headers.get("Sentry-Hook-Signature", "")
+    request_id = request.headers.get("Sentry-Hook-Request-ID", "")
+    resource = request.headers.get("Sentry-Hook-Resource", "")
     raw_body = request.body
 
     try:

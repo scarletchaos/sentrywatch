@@ -23,7 +23,7 @@ from core.services import (
 )
 
 
-def test_verify_sentry_signature_valid():
+def test_verify_sentry_signature_valid_prefixed():
     secret = "test-secret"
     raw_body = b'{"action":"created"}'
     expected = hmac.new(secret.encode(), raw_body, hashlib.sha256).hexdigest()
@@ -31,10 +31,24 @@ def test_verify_sentry_signature_valid():
     assert verify_sentry_signature(raw_body, signature, secret) is True
 
 
-def test_verify_sentry_signature_invalid():
+def test_verify_sentry_signature_valid_raw_hex():
+    secret = "test-secret"
+    raw_body = b'{"action":"created"}'
+    expected = hmac.new(secret.encode(), raw_body, hashlib.sha256).hexdigest()
+    assert verify_sentry_signature(raw_body, expected, secret) is True
+
+
+def test_verify_sentry_signature_invalid_prefixed():
     secret = "test-secret"
     raw_body = b'{"action":"created"}'
     signature = "sentry-hook-signature=invalid"
+    assert verify_sentry_signature(raw_body, signature, secret) is False
+
+
+def test_verify_sentry_signature_invalid_raw_hex():
+    secret = "test-secret"
+    raw_body = b'{"action":"created"}'
+    signature = "invalidhex"
     assert verify_sentry_signature(raw_body, signature, secret) is False
 
 
