@@ -66,12 +66,10 @@ def test_render_telegram_message_uses_db_template():
             }
         },
     )
-    NotificationTemplate.objects.create(
-        key="telegram_issue_notification",
-        version="custom-v1",
-        body_template="Title: {{ title }}\nCause: {{ likely_cause }}",
-        is_active=True,
-    )
+    template = NotificationTemplate.objects.get(key="telegram_issue_notification")
+    template.body_template = "Title: {{ title }}\nCause: {{ likely_cause }}"
+    template.version = "custom-v1"
+    template.save()
     text, version = render_telegram_message(issue, run)
     assert "Title: Something bad" in text
     assert "Cause: A bug" in text
@@ -148,12 +146,10 @@ def test_render_telegram_message_handles_compact_placeholders():
         },
         input_snapshot_json={"event_summary": {}},
     )
-    NotificationTemplate.objects.create(
-        key="telegram_issue_notification",
-        version="compact-v1",
-        body_template="{{title}} - {{likely_cause}}",
-        is_active=True,
-    )
+    template = NotificationTemplate.objects.get(key="telegram_issue_notification")
+    template.body_template = "{{title}} - {{likely_cause}}"
+    template.version = "compact-v1"
+    template.save()
     text, version = render_telegram_message(issue, run)
     assert "Something bad - A bug" in text
 
@@ -184,18 +180,14 @@ def test_format_telegram_message_uses_render():
 
 @pytest.mark.django_db
 def test_get_active_notification_template_found():
-    template = NotificationTemplate.objects.create(
-        key="telegram_issue_notification",
-        version="v1",
-        body_template="{{ title }} {{ likely_cause }}",
-        is_active=True,
-    )
+    template = NotificationTemplate.objects.get(key="telegram_issue_notification")
     result = get_active_notification_template()
     assert result == template
 
 
 @pytest.mark.django_db
 def test_get_active_notification_template_not_found():
+    NotificationTemplate.objects.filter(key="telegram_issue_notification").delete()
     result = get_active_notification_template()
     assert result is None
 
@@ -356,12 +348,10 @@ def test_render_telegram_message_template_with_analysis_url():
         },
         input_snapshot_json={"event_summary": {}},
     )
-    NotificationTemplate.objects.create(
-        key="telegram_issue_notification",
-        version="url-v1",
-        body_template="{{ title }} — {{ analysis_url }}",
-        is_active=True,
-    )
+    template = NotificationTemplate.objects.get(key="telegram_issue_notification")
+    template.body_template = "{{ title }} — {{ analysis_url }}"
+    template.version = "url-v1"
+    template.save()
     text, version = render_telegram_message(issue, run)
     assert "Title" in text
     assert "https://sentrywatch.moneyfesto.ru/reports/" in text

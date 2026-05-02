@@ -7,7 +7,7 @@ from core.models import NotificationTemplate
 @pytest.mark.django_db
 def test_notification_template_validation_required_placeholders():
     template = NotificationTemplate(
-        key="telegram_issue_notification",
+        key="test_notification_validation",
         version="v1",
         body_template="{{ title }} only",
         is_active=True,
@@ -20,7 +20,7 @@ def test_notification_template_validation_required_placeholders():
 @pytest.mark.django_db
 def test_notification_template_validation_unknown_placeholder():
     template = NotificationTemplate(
-        key="telegram_issue_notification",
+        key="test_notification_validation",
         version="v1",
         body_template="{{ title }} {{ likely_cause }} {{ unknown_var }}",
         is_active=True,
@@ -33,7 +33,7 @@ def test_notification_template_validation_unknown_placeholder():
 @pytest.mark.django_db
 def test_notification_template_validation_valid():
     template = NotificationTemplate(
-        key="telegram_issue_notification",
+        key="test_notification_validation",
         version="v1",
         body_template="{{ title }} {{ likely_cause }} {{ impact }}",
         is_active=True,
@@ -45,14 +45,14 @@ def test_notification_template_validation_valid():
 @pytest.mark.django_db
 def test_notification_template_active_uniqueness():
     NotificationTemplate.objects.create(
-        key="telegram_issue_notification",
+        key="test_notification_validation",
         version="v1",
         body_template="{{ title }} {{ likely_cause }}",
         is_active=True,
     )
     with pytest.raises(Exception):  # IntegrityError or ValidationError
         NotificationTemplate.objects.create(
-            key="telegram_issue_notification",
+            key="test_notification_validation",
             version="v2",
             body_template="{{ title }} {{ likely_cause }}",
             is_active=True,

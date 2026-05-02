@@ -14,7 +14,7 @@ from core.tasks import process_sentry_issue
 @pytest.mark.django_db
 def test_prompt_template_validation_missing_placeholder():
     template = PromptTemplate(
-        key="sentry_issue_analysis",
+        key="test_prompt_validation",
         version="v1",
         system_prompt="You are an analyzer.",
         user_prompt_template="No placeholder here",
@@ -28,7 +28,7 @@ def test_prompt_template_validation_missing_placeholder():
 @pytest.mark.django_db
 def test_prompt_template_validation_valid():
     template = PromptTemplate(
-        key="sentry_issue_analysis",
+        key="test_prompt_validation",
         version="v1",
         system_prompt="You are an analyzer.",
         user_prompt_template="Analyze this: {{ payload_json }}",
@@ -41,7 +41,7 @@ def test_prompt_template_validation_valid():
 
 
 @pytest.mark.django_db
-def test_ai_client_builtin_fallback():
+def test_ai_client_default_template():
     client = DeepSeekClient()
     payload = {"issue_id": "1", "title": "Test"}
     context = client.build_prompt_context(payload)
@@ -52,13 +52,11 @@ def test_ai_client_builtin_fallback():
 
 @pytest.mark.django_db
 def test_ai_client_uses_db_prompt():
-    PromptTemplate.objects.create(
-        key="sentry_issue_analysis",
-        version="custom-v2",
-        system_prompt="Custom system prompt",
-        user_prompt_template="Custom user prompt: {{ payload_json }}",
-        is_active=True,
-    )
+    template = PromptTemplate.objects.get(key="sentry_issue_analysis")
+    template.system_prompt = "Custom system prompt"
+    template.user_prompt_template = "Custom user prompt: {{ payload_json }}"
+    template.version = "custom-v2"
+    template.save()
     client = DeepSeekClient()
     payload = {"issue_id": "1", "title": "Test"}
     context = client.build_prompt_context(payload)

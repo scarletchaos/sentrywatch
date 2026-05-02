@@ -288,76 +288,28 @@ def build_telegram_message_context(issue, run):
 
 def render_telegram_message(issue, run):
     template = get_active_notification_template()
+    if template is None:
+        raise RuntimeError("No active notification template found. Please configure one in admin.")
     context = build_telegram_message_context(issue, run)
 
-    if template:
-        text = template.body_template
-        for key, value in context.items():
-            text = text.replace(f"{{{{ {key} }}}}", html.escape(str(value)))
-            text = text.replace(f"{{{{{key}}}}}", html.escape(str(value)))
-        # Clean up remaining unknown placeholders
-        text = re.sub(r"\{\{\s*\w+\s*\}\}", "", text)
-        # Clean up repeated blank lines
-        lines = text.split("\n")
-        cleaned = []
-        prev_blank = False
-        for line in lines:
-            is_blank = not line.strip()
-            if is_blank and prev_blank:
-                continue
-            cleaned.append(line)
-            prev_blank = is_blank
-        text = "\n".join(cleaned).rstrip()
-        return text, template.version
-
-    # Builtin fallback (refactored from current format_telegram_message)
-    likely_cause = context["likely_cause"]
-    impact = context["impact"]
-    next_step = context["next_step"]
-    confidence = context["confidence"]
-    error_type = context["error_type"]
-    error_value = context["error_value"]
-
-    lines = [
-        "<b>New PROD Sentry issue</b>",
-        "",
-        f"<b>{html.escape(context['title'])}</b>",
-        "",
-        f"<code>{html.escape(context['project'])}</code> | <code>{html.escape(context['level'])}</code> | <code>{html.escape(context['environment'])}</code>",
-    ]
-
-    if error_type:
-        lines.extend(
-            [
-                "",
-                "<b>Error</b>",
-                f"<code>{html.escape(error_type)}</code>: {html.escape(error_value)}",
-            ]
-        )
-
-    lines.extend(
-        [
-            "",
-            "<b>Likely cause</b>",
-            html.escape(likely_cause),
-            "",
-            "<b>Impact</b>",
-            html.escape(impact),
-            "",
-            "<b>Next step</b>",
-            html.escape(next_step),
-            "",
-            f"<b>Confidence:</b> <code>{html.escape(confidence)}</code>",
-        ]
-    )
-
-    if context["analysis_url"]:
-        lines.append(f'<a href="{html.escape(context["analysis_url"])}">Open detailed analysis</a>')
-
-    if context["permalink"]:
-        lines.append(f'<a href="{html.escape(context["permalink"])}">Open in Sentry</a>')
-
-    return "\n".join(lines).rstrip(), "builtin-v1"
+    text = template.body_template
+    for key, value in context.items():
+        text = text.replace(f"{{{{ {key} }}}}", html.escape(str(value)))
+        text = text.replace(f"{{{{{key}}}}}", html.escape(str(value)))
+    # Clean up remaining unknown placeholders
+    text = re.sub(r"\{\{\s*\w+\s*\}\}", "", text)
+    # Clean up repeated blank lines
+    lines = text.split("\n")
+    cleaned = []
+    prev_blank = False
+    for line in lines:
+        is_blank = not line.strip()
+        if is_blank and prev_blank:
+            continue
+        cleaned.append(line)
+        prev_blank = is_blank
+    text = "\n".join(cleaned).rstrip()
+    return text, template.version
 
 
 def format_telegram_message(issue: SentryIssue, run: AnalysisRun) -> str:

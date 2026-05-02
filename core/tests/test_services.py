@@ -368,6 +368,16 @@ def test_format_telegram_message_includes_error_block():
 
 @pytest.mark.django_db
 def test_format_telegram_message_omits_error_block():
+    from core.models import NotificationTemplate
+
+    template = NotificationTemplate.objects.get(key="telegram_issue_notification")
+    template.body_template = (
+        "<b>New PROD Sentry issue</b>\n\n"
+        "<b>{{ title }}</b>\n\n"
+        "<b>Likely cause</b>\n{{ likely_cause }}"
+    )
+    template.save()
+
     issue = SentryIssue.objects.create(
         sentry_issue_id="11",
         project_slug="my-proj",
@@ -419,6 +429,16 @@ def test_format_telegram_message_truncates_long_fields():
 
 @pytest.mark.django_db
 def test_format_telegram_message_omits_link_without_permalink():
+    from core.models import NotificationTemplate
+
+    template = NotificationTemplate.objects.get(key="telegram_issue_notification")
+    template.body_template = (
+        "<b>New PROD Sentry issue</b>\n\n"
+        "<b>{{ title }}</b>\n\n"
+        "<b>Likely cause</b>\n{{ likely_cause }}"
+    )
+    template.save()
+
     issue = SentryIssue.objects.create(
         sentry_issue_id="13",
         project_slug="my-proj",

@@ -36,45 +36,16 @@ class DeepSeekClient:
 
     def build_prompt_context(self, payload: dict) -> dict:
         template = self.get_active_prompt_template()
-        if template:
-            system_prompt = template.system_prompt
-            user_prompt = template.user_prompt_template.replace(
-                "{{ payload_json }}", json.dumps(payload, indent=2)
+        if template is None:
+            raise AIClientError(
+                "No active prompt template found. Please configure one in admin.",
+                is_transient=False,
             )
-            prompt_version = template.version
-        else:
-            system_prompt = (
-                "Ты эксперт по анализу ошибок Sentry. Анализируй предоставленные данные "
-                "и возвращай ТОЛЬКО валидный JSON без markdown, без блоков кода "
-                "и без лишнего текста. Все текстовые значения должны быть на русском языке."
-            )
-            schema = {
-                "summary": "string - краткое описание ошибки (1-2 предложения)",
-                "likely_cause": "string - наиболее вероятная причина (1-2 предложения)",
-                "impact": "string - серьезность и масштаб (1-2 предложения)",
-                "next_step": "string - рекомендуемое действие (1 предложение)",
-                "confidence": "low|medium|high - уровень уверенности",
-                "executive_summary": "string - обзор для нетехнических читателей (2-3 предложения)",
-                "technical_root_cause": "string - детальное техническое объяснение (2-3 предложения)",
-                "evidence": "list of strings - факты из данных, подтверждающие анализ (2-3 пункта)",
-                "affected_scope": "string - какие части системы затронуты (1-2 предложения)",
-                "recommended_fix": "string - конкретное исправление (2-3 предложения)",
-                "verification_steps": "list of strings - шаги для проверки исправления (2-3 пункта)",
-                "monitoring_checks": "list of strings - метрики или алерты для наблюдения (2-3 пункта)",
-            }
-            user_prompt = (
-                "Проанализируй следующие данные об ошибке Sentry и верни JSON объект "
-                "соответствующий этой схеме:\n\n"
-                f"{json.dumps(schema, indent=2, ensure_ascii=False)}\n\n"
-                "Требования:\n"
-                "- Будь подробным и точным\n"
-                "- Не выдумывай факты, которых нет в данных\n"
-                "- Выражай неуверенность явно через поле confidence\n"
-                "- Все текстовые значения должны быть на русском языке\n"
-                "- Верни ТОЛЬКО валидный JSON, без markdown, без блоков кода, без лишнего текста\n\n"
-                f"Данные Sentry:\n{json.dumps(payload, indent=2, ensure_ascii=False)}"
-            )
-            prompt_version = "builtin-v2"
+        system_prompt = template.system_prompt
+        user_prompt = template.user_prompt_template.replace(
+            "{{ payload_json }}", json.dumps(payload, indent=2)
+        )
+        prompt_version = template.version
 
         return {
             "system_prompt": system_prompt,
