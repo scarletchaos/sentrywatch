@@ -68,13 +68,13 @@ def test_reanalyze_sentry_issue_existing(mock_sentry_client, mock_deepseek_clien
             "impact": "i",
             "next_step": "n",
             "confidence": "high",
-            'executive_summary': 'exec',
-            'technical_root_cause': 'tech',
-            'evidence': ['e1'],
-            'affected_scope': 'scope',
-            'recommended_fix': 'fix',
-            'verification_steps': ['v1'],
-            'monitoring_checks': ['m1'],
+            "executive_summary": "exec",
+            "technical_root_cause": "tech",
+            "evidence": ["e1"],
+            "affected_scope": "scope",
+            "recommended_fix": "fix",
+            "verification_steps": ["v1"],
+            "monitoring_checks": ["m1"],
         },
         "builtin-v2",
     )
@@ -126,13 +126,13 @@ def test_reanalyze_sentry_issue_sends_notification(
             "impact": "i",
             "next_step": "n",
             "confidence": "high",
-            'executive_summary': 'exec',
-            'technical_root_cause': 'tech',
-            'evidence': ['e1'],
-            'affected_scope': 'scope',
-            'recommended_fix': 'fix',
-            'verification_steps': ['v1'],
-            'monitoring_checks': ['m1'],
+            "executive_summary": "exec",
+            "technical_root_cause": "tech",
+            "evidence": ["e1"],
+            "affected_scope": "scope",
+            "recommended_fix": "fix",
+            "verification_steps": ["v1"],
+            "monitoring_checks": ["m1"],
         },
         "builtin-v2",
     )
@@ -177,13 +177,13 @@ def test_reanalyze_sentry_issue_no_notification_in_shadow_mode(
             "impact": "i",
             "next_step": "n",
             "confidence": "high",
-            'executive_summary': 'exec',
-            'technical_root_cause': 'tech',
-            'evidence': ['e1'],
-            'affected_scope': 'scope',
-            'recommended_fix': 'fix',
-            'verification_steps': ['v1'],
-            'monitoring_checks': ['m1'],
+            "executive_summary": "exec",
+            "technical_root_cause": "tech",
+            "evidence": ["e1"],
+            "affected_scope": "scope",
+            "recommended_fix": "fix",
+            "verification_steps": ["v1"],
+            "monitoring_checks": ["m1"],
         },
         "builtin-v2",
     )
@@ -225,13 +225,13 @@ def test_reanalyze_sentry_issue_updates_mutable_fields(mock_sentry_client, mock_
             "impact": "i",
             "next_step": "n",
             "confidence": "high",
-            'executive_summary': 'exec',
-            'technical_root_cause': 'tech',
-            'evidence': ['e1'],
-            'affected_scope': 'scope',
-            'recommended_fix': 'fix',
-            'verification_steps': ['v1'],
-            'monitoring_checks': ['m1'],
+            "executive_summary": "exec",
+            "technical_root_cause": "tech",
+            "evidence": ["e1"],
+            "affected_scope": "scope",
+            "recommended_fix": "fix",
+            "verification_steps": ["v1"],
+            "monitoring_checks": ["m1"],
         },
         "builtin-v2",
     )
@@ -290,3 +290,54 @@ def test_reanalyze_sentry_issue_ai_failure(mock_sentry_client, mock_deepseek_cli
     run = AnalysisRun.objects.get(issue=issue)
     assert run.status == ANALYSIS_STATUS_FAILED
     assert run.error_summary == "AI failed"
+
+
+@pytest.mark.django_db
+def test_reanalyze_sentry_issue_dedupes_duplicate_runs(mock_sentry_client, mock_deepseek_client):
+    """Calling reanalyze twice for the same issue should reuse the existing run."""
+    SentryIssue.objects.create(
+        sentry_issue_id="206",
+        title="Old title",
+        project_slug="proj",
+        environment="PROD",
+        level="error",
+        status="unresolved",
+    )
+    mock_sentry_client.get_issue_detail.return_value = {
+        "id": "206",
+        "title": "New title",
+        "project": {"slug": "proj"},
+        "level": "error",
+        "status": "resolved",
+        "count": 10,
+        "userCount": 5,
+    }
+    mock_sentry_client.get_representative_event.return_value = {
+        "tags": [{"key": "environment", "value": "PROD"}],
+        "entries": [],
+    }
+    mock_deepseek_client.analyze_issue.return_value = (
+        {
+            "summary": "s",
+            "likely_cause": "c",
+            "impact": "i",
+            "next_step": "n",
+            "confidence": "high",
+            "executive_summary": "exec",
+            "technical_root_cause": "tech",
+            "evidence": ["e1"],
+            "affected_scope": "scope",
+            "recommended_fix": "fix",
+            "verification_steps": ["v1"],
+            "monitoring_checks": ["m1"],
+        },
+        "builtin-v2",
+    )
+
+    reanalyze_sentry_issue("206", trigger="admin_reanalyze", send_notification=False)
+    reanalyze_sentry_issue("206", trigger="admin_reanalyze", send_notification=False)
+
+    issue = SentryIssue.objects.get(sentry_issue_id="206")
+    assert issue.analysis_runs.count() == 1
+    run = issue.analysis_runs.first()
+    assert run.status == ANALYSIS_STATUS_COMPLETED

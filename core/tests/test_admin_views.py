@@ -136,6 +136,23 @@ def test_admin_sentryissue_run_analysis_and_send(admin_client):
 
 
 @pytest.mark.django_db
+def test_admin_sentryissue_run_analysis_duplicate_blocked(admin_client):
+    issue = SentryIssue.objects.create(
+        sentry_issue_id="100-dup",
+        project_slug="proj",
+        environment="PROD",
+        level="error",
+        title="Test",
+    )
+    AnalysisRun.objects.create(issue=issue, status="pending")
+    with patch("core.admin.reanalyze_sentry_issue") as mock_task:
+        url = reverse("admin:core_sentryissue_run_analysis", args=[issue.pk])
+        response = admin_client.get(url)
+        assert response.status_code == 302
+        mock_task.delay.assert_not_called()
+
+
+@pytest.mark.django_db
 def test_admin_sentryissue_run_analysis_not_found(admin_client):
     with patch("core.admin.reanalyze_sentry_issue") as mock_task:
         url = reverse("admin:core_sentryissue_run_analysis", args=[99999])

@@ -50,17 +50,17 @@ class DeepSeekClient:
             )
             schema = {
                 "summary": "string - краткое описание ошибки (1-2 предложения)",
-                "likely_cause": "string - наиболее вероятная причина (2-3 предложения)",
-                "impact": "string - серьезность и масштаб (2-3 предложения)",
-                "next_step": "string - рекомендуемое действие (1-2 предложения)",
+                "likely_cause": "string - наиболее вероятная причина (1-2 предложения)",
+                "impact": "string - серьезность и масштаб (1-2 предложения)",
+                "next_step": "string - рекомендуемое действие (1 предложение)",
                 "confidence": "low|medium|high - уровень уверенности",
-                "executive_summary": "string - обзор для нетехнических читателей (3-4 предложения)",
-                "technical_root_cause": "string - детальное техническое объяснение (4-6 предложений)",
-                "evidence": "list of strings - факты из данных, подтверждающие анализ (3-5 пунктов)",
-                "affected_scope": "string - какие части системы затронуты (2-3 предложения)",
-                "recommended_fix": "string - конкретное исправление (3-5 предложений)",
-                "verification_steps": "list of strings - шаги для проверки исправления (2-4 пункта)",
-                "monitoring_checks": "list of strings - метрики или алерты для наблюдения (2-4 пункта)",
+                "executive_summary": "string - обзор для нетехнических читателей (2-3 предложения)",
+                "technical_root_cause": "string - детальное техническое объяснение (2-3 предложения)",
+                "evidence": "list of strings - факты из данных, подтверждающие анализ (2-3 пункта)",
+                "affected_scope": "string - какие части системы затронуты (1-2 предложения)",
+                "recommended_fix": "string - конкретное исправление (2-3 предложения)",
+                "verification_steps": "list of strings - шаги для проверки исправления (2-3 пункта)",
+                "monitoring_checks": "list of strings - метрики или алерты для наблюдения (2-3 пункта)",
             }
             user_prompt = (
                 "Проанализируй следующие данные об ошибке Sentry и верни JSON объект "
@@ -92,7 +92,7 @@ class DeepSeekClient:
             ],
             "response_format": {"type": "json_object"},
             "temperature": 0.3,
-            "max_tokens": 1600,
+            "max_tokens": 2400,
         }
 
         try:
@@ -175,10 +175,6 @@ class DeepSeekClient:
                 {"role": "system", "content": context["system_prompt"]},
                 {
                     "role": "user",
-                    "content": context["user_prompt"],
-                },
-                {
-                    "role": "user",
                     "content": (
                         "The previous response was not valid JSON. "
                         "Here is the raw response content:\n\n"
@@ -191,7 +187,7 @@ class DeepSeekClient:
             ],
             "response_format": {"type": "json_object"},
             "temperature": 0.3,
-            "max_tokens": 1600,
+            "max_tokens": 2400,
         }
 
         try:
@@ -203,9 +199,24 @@ class DeepSeekClient:
             )
             response.raise_for_status()
             raw_content = response.json()["choices"][0]["message"]["content"]
-            return json.loads(raw_content)
-        except (requests.exceptions.RequestException, json.JSONDecodeError, KeyError) as e:
+        except requests.exceptions.Timeout as exc:
+            logger.error("JSON repair timed out: %s", exc)
+            raise AIClientError("Repair failed: timeout", is_transient=True)
+        except requests.exceptions.ConnectionError as exc:
+            logger.error("JSON repair connection error: %s", exc)
+            raise AIClientError("Repair failed: connection", is_transient=True)
+        except requests.exceptions.HTTPError:
+            logger.error("JSON repair HTTP error: %s", response.status_code)
+            is_transient = response.status_code >= 500
+            raise AIClientError(f"Repair HTTP {response.status_code}", is_transient=is_transient)
+        except (KeyError, json.JSONDecodeError) as e:
             logger.error("JSON repair failed: %s", e)
+            raise AIClientError("JSON parse failed after repair", is_transient=False)
+
+        try:
+            return json.loads(raw_content)
+        except json.JSONDecodeError as e:
+            logger.error("JSON repair parse failed: %s", e)
             raise AIClientError("JSON parse failed after repair", is_transient=False)
 
     def _validate_schema(self, result: dict) -> None:

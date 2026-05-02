@@ -19,7 +19,7 @@ from .constants import (
     SOURCE_POLLER,
     TRIGGER_NEW_ISSUE,
 )
-from .models import AnalysisRun, PollerCursor, TelegramDelivery
+from .models import AnalysisRun, PollerCursor, SentryIssue, TelegramDelivery
 from .sentry_client import SentryClient
 from .services import (
     build_analysis_payload,
@@ -132,26 +132,9 @@ def reanalyze_sentry_issue(
     self, sentry_issue_id, trigger="admin_reanalyze", send_notification=False
 ):
     """Re-analyze an existing Sentry issue from admin or manual trigger."""
-    # Dedupe: skip if a non-retry task (fresh request) when another
-    # pending/in-progress analysis exists for the same issue.
-    if self.request.retries == 0:
-        recent_active = (
-            AnalysisRun.objects.filter(
-                issue__sentry_issue_id=sentry_issue_id,
-                status__in=[ANALYSIS_STATUS_PENDING, ANALYSIS_STATUS_FAILED],
-            )
-            .order_by("-id")
-            .first()
-        )
-        if recent_active:
-            logger.info(
-                "Reanalyze deduped for issue %s: recent run %s status=%s",
-                sentry_issue_id,
-                recent_active.id,
-                recent_active.status,
-            )
-            return
+    from django.db import transaction
 
+    # Fetch from Sentry first (idempotent, no DB writes yet)
     client = SentryClient()
 
     issue_detail = client.get_issue_detail(sentry_issue_id)
@@ -182,22 +165,53 @@ def reanalyze_sentry_issue(
         issue.status = normalized["status"]
         issue.save(update_fields=["last_seen", "event_count", "user_count", "status", "updated_at"])
 
-    # Always run fresh analysis
-    sanitized = sanitize_issue_event_for_ai(event)
-    payload = build_analysis_payload(issue, sanitized)
+    # Atomic dedupe: lock issue row, skip if completed, reuse or create run
+    with transaction.atomic():
+        issue = SentryIssue.objects.select_for_update().get(pk=issue.pk)
 
-    ai_client = DeepSeekClient()
-    prompt_context = ai_client.build_prompt_context(payload)
+        if self.request.retries == 0:
+            recent_completed = (
+                issue.analysis_runs.filter(status=ANALYSIS_STATUS_COMPLETED).order_by("-id").first()
+            )
+            if recent_completed:
+                logger.info(
+                    "Reanalyze deduped for issue %s: already completed (run %s)",
+                    sentry_issue_id,
+                    recent_completed.id,
+                )
+                return
 
-    run = AnalysisRun.objects.create(
-        issue=issue,
-        trigger=trigger,
-        delivery_mode=settings.SENTRY_DELIVERY_MODE,
-        status=ANALYSIS_STATUS_PENDING,
-        model=settings.LLM_MODEL,
-        prompt_version=prompt_context["prompt_version"],
-        input_snapshot_json=payload,
-    )
+        run = (
+            issue.analysis_runs.filter(status__in=[ANALYSIS_STATUS_PENDING, ANALYSIS_STATUS_FAILED])
+            .order_by("-id")
+            .first()
+        )
+
+        sanitized = sanitize_issue_event_for_ai(event)
+        payload = build_analysis_payload(issue, sanitized)
+        ai_client = DeepSeekClient()
+        prompt_context = ai_client.build_prompt_context(payload)
+
+        if run is None:
+            run = AnalysisRun.objects.create(
+                issue=issue,
+                trigger=trigger,
+                delivery_mode=settings.SENTRY_DELIVERY_MODE,
+                status=ANALYSIS_STATUS_PENDING,
+                model=settings.LLM_MODEL,
+                prompt_version=prompt_context["prompt_version"],
+                input_snapshot_json=payload,
+            )
+            logger.info("Created AnalysisRun %s for reanalyze of issue %s", run.id, sentry_issue_id)
+        else:
+            run.status = ANALYSIS_STATUS_PENDING
+            run.error_summary = ""
+            run.trigger = trigger
+            run.delivery_mode = settings.SENTRY_DELIVERY_MODE
+            run.prompt_version = prompt_context["prompt_version"]
+            run.input_snapshot_json = payload
+            run.save()
+            logger.info("Reusing AnalysisRun %s for reanalyze of issue %s", run.id, sentry_issue_id)
 
     try:
         result, prompt_version = ai_client.analyze_issue(payload)

@@ -1,8 +1,12 @@
+from datetime import timedelta
+
 from django.contrib import admin, messages
 from django.http import HttpResponseRedirect
 from django.urls import path, reverse
+from django.utils import timezone
 from django.utils.html import mark_safe
 
+from .constants import ANALYSIS_STATUS_FAILED, ANALYSIS_STATUS_PENDING
 from .models import (
     AnalysisRun,
     NotificationTemplate,
@@ -65,11 +69,26 @@ class SentryIssueAdmin(admin.ModelAdmin):
         ]
         return custom_urls + urls
 
+    def _has_active_analysis(self, issue):
+        """Return True if there is a pending or recently failed analysis run."""
+        recent_cutoff = timezone.now() - timedelta(hours=1)
+        return issue.analysis_runs.filter(
+            status__in=[ANALYSIS_STATUS_PENDING, ANALYSIS_STATUS_FAILED],
+            created_at__gte=recent_cutoff,
+        ).exists()
+
     def run_analysis_view(self, request, object_id):
         issue = self.get_object(request, object_id)
         if issue is None:
             messages.error(request, "Issue not found.")
             return HttpResponseRedirect(reverse("admin:core_sentryissue_changelist"))
+        if self._has_active_analysis(issue):
+            messages.warning(
+                request,
+                f"Issue {issue.sentry_issue_id} already has an active analysis run. "
+                "Skipping duplicate enqueue.",
+            )
+            return HttpResponseRedirect(reverse("admin:core_sentryissue_change", args=[object_id]))
         reanalyze_sentry_issue.delay(
             issue.sentry_issue_id, trigger="admin_reanalyze", send_notification=False
         )
@@ -81,6 +100,13 @@ class SentryIssueAdmin(admin.ModelAdmin):
         if issue is None:
             messages.error(request, "Issue not found.")
             return HttpResponseRedirect(reverse("admin:core_sentryissue_changelist"))
+        if self._has_active_analysis(issue):
+            messages.warning(
+                request,
+                f"Issue {issue.sentry_issue_id} already has an active analysis run. "
+                "Skipping duplicate enqueue.",
+            )
+            return HttpResponseRedirect(reverse("admin:core_sentryissue_change", args=[object_id]))
         reanalyze_sentry_issue.delay(
             issue.sentry_issue_id, trigger="admin_reanalyze", send_notification=True
         )

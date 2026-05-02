@@ -1,6 +1,7 @@
 import json
 
 import pytest
+import requests
 import responses
 from django.conf import settings
 
@@ -214,6 +215,73 @@ def test_deepseek_client_repair_fails(deepseek_client):
 
     with pytest.raises(AIClientError):
         deepseek_client.analyze_issue({"issue_id": "1"})
+
+
+@pytest.mark.django_db
+@responses.activate
+def test_deepseek_client_truncated_json_repair(deepseek_client):
+    """Truncated response (finish_reason=length) should trigger repair."""
+    url = "https://api.deepseek.com/chat/completions"
+    truncated = '{"summary": "s", "likely_cause": "c"'  # Missing closing brace
+    good_content = json.dumps(
+        {
+            "summary": "s",
+            "likely_cause": "c",
+            "impact": "i",
+            "next_step": "n",
+            "confidence": "medium",
+            "executive_summary": "exec",
+            "technical_root_cause": "tech",
+            "evidence": ["e1"],
+            "affected_scope": "scope",
+            "recommended_fix": "fix",
+            "verification_steps": ["v1"],
+            "monitoring_checks": ["m1"],
+        }
+    )
+
+    responses.add(
+        responses.POST,
+        url,
+        json={"choices": [{"message": {"content": truncated}, "finish_reason": "length"}]},
+        status=200,
+    )
+    responses.add(
+        responses.POST,
+        url,
+        json={"choices": [{"message": {"content": good_content}}]},
+        status=200,
+    )
+
+    result, version = deepseek_client.analyze_issue({"issue_id": "1"})
+    assert result["confidence"] == "medium"
+    assert version == "builtin-v2"
+
+
+@pytest.mark.django_db
+@responses.activate
+def test_deepseek_client_repair_timeout_is_transient(deepseek_client):
+    """Repair request timeout should be classified as transient."""
+    url = "https://api.deepseek.com/chat/completions"
+    bad_content = "not json"
+
+    responses.add(
+        responses.POST,
+        url,
+        json={"choices": [{"message": {"content": bad_content}}]},
+        status=200,
+    )
+    responses.add(
+        responses.POST,
+        url,
+        body=requests.exceptions.Timeout(),
+        status=200,
+    )
+
+    with pytest.raises(AIClientError) as exc_info:
+        deepseek_client.analyze_issue({"issue_id": "1"})
+    assert exc_info.value.is_transient is True
+    assert "timeout" in str(exc_info.value).lower() or "repair" in str(exc_info.value).lower()
 
 
 @pytest.fixture
