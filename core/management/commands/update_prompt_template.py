@@ -8,7 +8,6 @@ from django.core.management.base import BaseCommand
 
 from core.models import PromptTemplate
 
-
 RICH_SYSTEM_PROMPT = (
     "You are an expert Sentry issue analyzer. Analyze the provided error data "
     "and return ONLY valid JSON with no markdown formatting, no code blocks, "

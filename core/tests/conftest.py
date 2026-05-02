@@ -1,4 +1,3 @@
-import pytest
 
 
 RICH_ANALYSIS_RESULT = {
