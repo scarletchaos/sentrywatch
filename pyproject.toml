@@ -13,6 +13,7 @@ dependencies = [
     "debugpy>=1.8.20",
     "gunicorn>=23.0",
     "whitenoise>=6.9",
+    "responses>=0.26.0",
 ]
 
 [project.optional-dependencies]

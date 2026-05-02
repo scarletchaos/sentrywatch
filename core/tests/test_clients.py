@@ -18,6 +18,75 @@ def sentry_client(monkeypatch):
 
 
 @responses.activate
+def test_sentry_client_list_issues_no_stat_period(sentry_client):
+    """Ensure list_issues does not send empty statsPeriod."""
+    url = "https://sentry.example.com/api/0/organizations/my-org/issues/"
+    responses.add(responses.GET, url, json=[{"id": "1"}], status=200)
+
+    result, next_cursor = sentry_client.list_issues(environment="PROD", limit=10)
+    assert result == [{"id": "1"}]
+    assert next_cursor is None
+
+    # Verify no statsPeriod in request
+    req = responses.calls[0].request
+    assert "statsPeriod" not in req.url
+
+
+@responses.activate
+def test_sentry_client_list_issues_with_cursor(sentry_client):
+    """Test cursor pagination handling."""
+    url = "https://sentry.example.com/api/0/organizations/my-org/issues/"
+    link_header = (
+        "<https://sentry.example.com/api/0/organizations/my-org/issues/?cursor=abc>; "
+        'rel="next"; results="true"; cursor="abc"'
+    )
+    responses.add(
+        responses.GET,
+        url,
+        json=[{"id": "1"}],
+        status=200,
+        headers={"Link": link_header},
+    )
+
+    result, next_cursor = sentry_client.list_issues(cursor="start")
+    assert result == [{"id": "1"}]
+    assert next_cursor == "abc"
+
+    req = responses.calls[0].request
+    assert "cursor=start" in req.url
+
+
+@responses.activate
+def test_sentry_client_list_unresolved_issues(sentry_client):
+    """Test list_unresolved_issues wrapper."""
+    url = "https://sentry.example.com/api/0/organizations/my-org/issues/"
+    responses.add(responses.GET, url, json=[{"id": "1"}, {"id": "2"}], status=200)
+
+    result = sentry_client.list_unresolved_issues(environment="PROD", limit=50)
+    assert len(result) == 2
+
+    req = responses.calls[0].request
+    assert "status=unresolved" in req.url
+    assert "environment=PROD" in req.url
+    assert "limit=50" in req.url
+
+
+@responses.activate
+def test_sentry_client_list_recent_issues(sentry_client):
+    """Test list_recent_issues wrapper."""
+    url = "https://sentry.example.com/api/0/organizations/my-org/issues/"
+    responses.add(responses.GET, url, json=[{"id": "1"}], status=200)
+
+    result = sentry_client.list_recent_issues(environment="PROD", days=14, limit=25)
+    assert len(result) == 1
+
+    req = responses.calls[0].request
+    assert "query=age%3A-14d" in req.url  # URL-encoded age:-14d
+    assert "environment=PROD" in req.url
+    assert "limit=25" in req.url
+
+
+@responses.activate
 def test_sentry_client_get_issue_detail(sentry_client):
     url = "https://sentry.example.com/api/0/organizations/my-org/issues/123/"
     responses.add(responses.GET, url, json={"id": "123", "title": "Error"}, status=200)
@@ -65,13 +134,13 @@ def test_deepseek_client_analyze_issue(deepseek_client):
             "impact": "i",
             "next_step": "n",
             "confidence": "high",
-            'executive_summary': 'exec',
-            'technical_root_cause': 'tech',
-            'evidence': ['e1'],
-            'affected_scope': 'scope',
-            'recommended_fix': 'fix',
-            'verification_steps': ['v1'],
-            'monitoring_checks': ['m1'],
+            "executive_summary": "exec",
+            "technical_root_cause": "tech",
+            "evidence": ["e1"],
+            "affected_scope": "scope",
+            "recommended_fix": "fix",
+            "verification_steps": ["v1"],
+            "monitoring_checks": ["m1"],
         }
     )
     responses.add(
@@ -98,13 +167,13 @@ def test_deepseek_client_invalid_json_repair(deepseek_client):
             "impact": "i",
             "next_step": "n",
             "confidence": "medium",
-            'executive_summary': 'exec',
-            'technical_root_cause': 'tech',
-            'evidence': ['e1'],
-            'affected_scope': 'scope',
-            'recommended_fix': 'fix',
-            'verification_steps': ['v1'],
-            'monitoring_checks': ['m1'],
+            "executive_summary": "exec",
+            "technical_root_cause": "tech",
+            "evidence": ["e1"],
+            "affected_scope": "scope",
+            "recommended_fix": "fix",
+            "verification_steps": ["v1"],
+            "monitoring_checks": ["m1"],
         }
     )
 

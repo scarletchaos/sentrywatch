@@ -50,10 +50,7 @@ class SentryClient:
         Returns a tuple of (list_of_issue_dicts, next_cursor_or_None).
         """
         path = f"/organizations/{self.org}/issues/"
-        params = {
-            "limit": limit,
-            "statsPeriod": "",
-        }
+        params = {"limit": limit}
         if environment is not None:
             params["environment"] = environment
         if status is not None:
