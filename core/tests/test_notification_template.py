@@ -43,6 +43,31 @@ def test_notification_template_validation_valid():
 
 
 @pytest.mark.django_db
+def test_notification_template_validation_generated_title():
+    template = NotificationTemplate(
+        key="test_notification_validation",
+        version="v1",
+        body_template="{{ generated_title }} {{ likely_cause }}",
+        is_active=True,
+    )
+    # Should not raise
+    template.clean()
+
+
+@pytest.mark.django_db
+def test_notification_template_validation_no_title_or_generated_title():
+    template = NotificationTemplate(
+        key="test_notification_validation",
+        version="v1",
+        body_template="{{ likely_cause }} only",
+        is_active=True,
+    )
+    with pytest.raises(ValidationError) as exc_info:
+        template.clean()
+    assert "generated_title" in str(exc_info.value) or "title" in str(exc_info.value)
+
+
+@pytest.mark.django_db
 def test_notification_template_active_uniqueness():
     NotificationTemplate.objects.create(
         key="test_notification_validation",

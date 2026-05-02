@@ -192,6 +192,7 @@ class DeepSeekClient:
 
     def _validate_schema(self, result: dict) -> None:
         required_keys = {
+            "generated_title",
             "summary",
             "likely_cause",
             "impact",
@@ -209,6 +210,19 @@ class DeepSeekClient:
         if missing:
             raise AIClientError(f"Schema invalid: missing keys {missing}", is_transient=False)
 
+        # Validate generated_title
+        title = result.get("generated_title", "")
+        if not isinstance(title, str) or not title.strip():
+            raise AIClientError(
+                "Schema invalid: generated_title must be a non-empty string",
+                is_transient=False,
+            )
+        if len(title) > 120:
+            raise AIClientError(
+                f"Schema invalid: generated_title too long ({len(title)} chars, max 120)",
+                is_transient=False,
+            )
+
         valid_confidence = {"low", "medium", "high"}
         if result.get("confidence") not in valid_confidence:
             raise AIClientError(
@@ -225,6 +239,7 @@ class DeepSeekClient:
 
         # Validate string fields
         string_fields = {
+            "generated_title",
             "executive_summary",
             "technical_root_cause",
             "affected_scope",

@@ -27,7 +27,7 @@ def mock_deepseek_client():
         instance.build_prompt_context.return_value = {
             "system_prompt": "sys",
             "user_prompt": "user",
-            "prompt_version": "builtin-v2",
+            "prompt_version": "builtin-v3",
         }
         yield instance
 
@@ -63,6 +63,7 @@ def test_reanalyze_sentry_issue_existing(mock_sentry_client, mock_deepseek_clien
     }
     mock_deepseek_client.analyze_issue.return_value = (
         {
+            "generated_title": "Test AI Title",
             "summary": "s",
             "likely_cause": "c",
             "impact": "i",
@@ -76,7 +77,7 @@ def test_reanalyze_sentry_issue_existing(mock_sentry_client, mock_deepseek_clien
             "verification_steps": ["v1"],
             "monitoring_checks": ["m1"],
         },
-        "builtin-v2",
+        "builtin-v3",
     )
 
     reanalyze_sentry_issue("200", trigger="admin_reanalyze", send_notification=False)
@@ -121,6 +122,7 @@ def test_reanalyze_sentry_issue_sends_notification(
     }
     mock_deepseek_client.analyze_issue.return_value = (
         {
+            "generated_title": "Test AI Title",
             "summary": "s",
             "likely_cause": "c",
             "impact": "i",
@@ -134,7 +136,7 @@ def test_reanalyze_sentry_issue_sends_notification(
             "verification_steps": ["v1"],
             "monitoring_checks": ["m1"],
         },
-        "builtin-v2",
+        "builtin-v3",
     )
 
     reanalyze_sentry_issue("201", trigger="admin_reanalyze", send_notification=True)
@@ -172,6 +174,7 @@ def test_reanalyze_sentry_issue_no_notification_in_shadow_mode(
     }
     mock_deepseek_client.analyze_issue.return_value = (
         {
+            "generated_title": "Test AI Title",
             "summary": "s",
             "likely_cause": "c",
             "impact": "i",
@@ -185,7 +188,7 @@ def test_reanalyze_sentry_issue_no_notification_in_shadow_mode(
             "verification_steps": ["v1"],
             "monitoring_checks": ["m1"],
         },
-        "builtin-v2",
+        "builtin-v3",
     )
 
     reanalyze_sentry_issue("202", trigger="admin_reanalyze", send_notification=True)
@@ -220,6 +223,7 @@ def test_reanalyze_sentry_issue_updates_mutable_fields(mock_sentry_client, mock_
     }
     mock_deepseek_client.analyze_issue.return_value = (
         {
+            "generated_title": "Test AI Title",
             "summary": "s",
             "likely_cause": "c",
             "impact": "i",
@@ -233,7 +237,7 @@ def test_reanalyze_sentry_issue_updates_mutable_fields(mock_sentry_client, mock_
             "verification_steps": ["v1"],
             "monitoring_checks": ["m1"],
         },
-        "builtin-v2",
+        "builtin-v3",
     )
 
     reanalyze_sentry_issue("203", trigger="admin_reanalyze", send_notification=False)
@@ -318,6 +322,7 @@ def test_reanalyze_sentry_issue_dedupes_duplicate_runs(mock_sentry_client, mock_
     }
     mock_deepseek_client.analyze_issue.return_value = (
         {
+            "generated_title": "Test AI Title",
             "summary": "s",
             "likely_cause": "c",
             "impact": "i",
@@ -331,7 +336,7 @@ def test_reanalyze_sentry_issue_dedupes_duplicate_runs(mock_sentry_client, mock_
             "verification_steps": ["v1"],
             "monitoring_checks": ["m1"],
         },
-        "builtin-v2",
+        "builtin-v3",
     )
 
     reanalyze_sentry_issue("206", trigger="admin_reanalyze", send_notification=False)

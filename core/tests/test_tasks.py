@@ -27,7 +27,7 @@ def mock_deepseek_client():
         instance.build_prompt_context.return_value = {
             "system_prompt": "sys",
             "user_prompt": "user",
-            "prompt_version": "builtin-v2",
+            "prompt_version": "builtin-v3",
         }
         yield instance
 
@@ -80,20 +80,21 @@ def test_process_sentry_issue_new_triggers_analysis(mock_sentry_client, mock_dee
     }
     mock_deepseek_client.analyze_issue.return_value = (
         {
+            "generated_title": "Test AI Title",
             "summary": "s",
             "likely_cause": "c",
             "impact": "i",
             "next_step": "n",
             "confidence": "high",
-            'executive_summary': 'exec',
-            'technical_root_cause': 'tech',
-            'evidence': ['e1'],
-            'affected_scope': 'scope',
-            'recommended_fix': 'fix',
-            'verification_steps': ['v1'],
-            'monitoring_checks': ['m1'],
+            "executive_summary": "exec",
+            "technical_root_cause": "tech",
+            "evidence": ["e1"],
+            "affected_scope": "scope",
+            "recommended_fix": "fix",
+            "verification_steps": ["v1"],
+            "monitoring_checks": ["m1"],
         },
-        "builtin-v2",
+        "builtin-v3",
     )
 
     process_sentry_issue("3", source="webhook", seeded=False, trigger="new_issue")
@@ -148,20 +149,21 @@ def test_process_sentry_issue_live_mode_sends_telegram(
     }
     mock_deepseek_client.analyze_issue.return_value = (
         {
+            "generated_title": "Test AI Title",
             "summary": "s",
             "likely_cause": "c",
             "impact": "i",
             "next_step": "n",
             "confidence": "high",
-            'executive_summary': 'exec',
-            'technical_root_cause': 'tech',
-            'evidence': ['e1'],
-            'affected_scope': 'scope',
-            'recommended_fix': 'fix',
-            'verification_steps': ['v1'],
-            'monitoring_checks': ['m1'],
+            "executive_summary": "exec",
+            "technical_root_cause": "tech",
+            "evidence": ["e1"],
+            "affected_scope": "scope",
+            "recommended_fix": "fix",
+            "verification_steps": ["v1"],
+            "monitoring_checks": ["m1"],
         },
-        "builtin-v2",
+        "builtin-v3",
     )
 
     process_sentry_issue("5", source="webhook", seeded=False, trigger="new_issue")
@@ -191,20 +193,21 @@ def test_process_sentry_issue_shadow_mode_no_telegram(
     }
     mock_deepseek_client.analyze_issue.return_value = (
         {
+            "generated_title": "Test AI Title",
             "summary": "s",
             "likely_cause": "c",
             "impact": "i",
             "next_step": "n",
             "confidence": "high",
-            'executive_summary': 'exec',
-            'technical_root_cause': 'tech',
-            'evidence': ['e1'],
-            'affected_scope': 'scope',
-            'recommended_fix': 'fix',
-            'verification_steps': ['v1'],
-            'monitoring_checks': ['m1'],
+            "executive_summary": "exec",
+            "technical_root_cause": "tech",
+            "evidence": ["e1"],
+            "affected_scope": "scope",
+            "recommended_fix": "fix",
+            "verification_steps": ["v1"],
+            "monitoring_checks": ["m1"],
         },
-        "builtin-v2",
+        "builtin-v3",
     )
 
     process_sentry_issue("6", source="webhook", seeded=False, trigger="new_issue")

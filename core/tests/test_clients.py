@@ -130,6 +130,7 @@ def test_deepseek_client_analyze_issue(deepseek_client):
     url = "https://api.deepseek.com/chat/completions"
     raw_content = json.dumps(
         {
+            "generated_title": "Test AI Title",
             "summary": "s",
             "likely_cause": "c",
             "impact": "i",
@@ -153,7 +154,7 @@ def test_deepseek_client_analyze_issue(deepseek_client):
 
     result, version = deepseek_client.analyze_issue({"issue_id": "1"})
     assert result["confidence"] == "high"
-    assert version == "builtin-v2"
+    assert version == "builtin-v3"
 
 
 @pytest.mark.django_db
@@ -163,6 +164,7 @@ def test_deepseek_client_invalid_json_repair(deepseek_client):
     bad_content = "not json"
     good_content = json.dumps(
         {
+            "generated_title": "Test AI Title",
             "summary": "s",
             "likely_cause": "c",
             "impact": "i",
@@ -193,7 +195,7 @@ def test_deepseek_client_invalid_json_repair(deepseek_client):
 
     result, version = deepseek_client.analyze_issue({"issue_id": "1"})
     assert result["confidence"] == "medium"
-    assert version == "builtin-v2"
+    assert version == "builtin-v3"
 
 
 @pytest.mark.django_db
@@ -225,6 +227,7 @@ def test_deepseek_client_truncated_json_repair(deepseek_client):
     truncated = '{"summary": "s", "likely_cause": "c"'  # Missing closing brace
     good_content = json.dumps(
         {
+            "generated_title": "Test AI Title",
             "summary": "s",
             "likely_cause": "c",
             "impact": "i",
@@ -255,7 +258,7 @@ def test_deepseek_client_truncated_json_repair(deepseek_client):
 
     result, version = deepseek_client.analyze_issue({"issue_id": "1"})
     assert result["confidence"] == "medium"
-    assert version == "builtin-v2"
+    assert version == "builtin-v3"
 
 
 @pytest.mark.django_db

@@ -134,17 +134,25 @@ class NotificationTemplate(models.Model):
         from django.core.exceptions import ValidationError
 
         if self.is_active:
-            required = ["{{ title }}", "{{ likely_cause }}"]
-            for placeholder in required:
-                if placeholder not in self.body_template:
-                    raise ValidationError(
-                        {"body_template": f"Must contain {placeholder} placeholder"}
-                    )
             import re
+
+            if "{{ likely_cause }}" not in self.body_template:
+                raise ValidationError(
+                    {"body_template": "Must contain {{ likely_cause }} placeholder"}
+                )
+
+            title_placeholders = ["{{ title }}", "{{ generated_title }}"]
+            if not any(ph in self.body_template for ph in title_placeholders):
+                raise ValidationError(
+                    {
+                        "body_template": "Must contain {{ title }} or {{ generated_title }} placeholder"
+                    }
+                )
 
             found = set(re.findall(r"\{\{\s*(\w+)\s*\}\}", self.body_template))
             allowed = {
                 "title",
+                "generated_title",
                 "project",
                 "level",
                 "environment",

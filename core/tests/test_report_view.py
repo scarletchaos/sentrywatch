@@ -19,6 +19,7 @@ def test_report_view_valid_token(client):
         issue=issue,
         status="completed",
         result_json={
+            "generated_title": "Test AI Title",
             "summary": "s",
             "likely_cause": "c",
             "impact": "i",
@@ -75,6 +76,7 @@ def test_report_view_escapes_html(client):
         issue=issue,
         status="completed",
         result_json={
+            "generated_title": "Test AI Title",
             "summary": "s",
             "likely_cause": "c",
             "impact": "i",

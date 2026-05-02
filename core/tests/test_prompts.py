@@ -45,7 +45,7 @@ def test_ai_client_default_template():
     client = DeepSeekClient()
     payload = {"issue_id": "1", "title": "Test"}
     context = client.build_prompt_context(payload)
-    assert context["prompt_version"] == "builtin-v2"
+    assert context["prompt_version"] == "builtin-v3"
     assert "эксперт по анализу ошибок Sentry" in context["system_prompt"]
     assert json.dumps(payload, indent=2) in context["user_prompt"]
 
@@ -80,6 +80,7 @@ def test_ai_client_analyze_returns_version(deepseek_client):
     url = "https://api.deepseek.com/chat/completions"
     raw_content = json.dumps(
         {
+            "generated_title": "Test AI Title",
             "summary": "s",
             "likely_cause": "c",
             "impact": "i",
@@ -110,7 +111,7 @@ def test_ai_client_analyze_returns_version(deepseek_client):
 
     result, version = deepseek_client.analyze_issue({"issue_id": "1"})
     assert result["confidence"] == "high"
-    assert version == "builtin-v2"
+    assert version == "builtin-v3"
     assert isinstance(result, dict)
     assert isinstance(version, str)
 
@@ -144,6 +145,7 @@ def test_task_stores_prompt_version(mock_deepseek_client, mock_sentry_client):
     }
     mock_ai_instance.analyze_issue.return_value = (
         {
+            "generated_title": "Test AI Title",
             "summary": "s",
             "likely_cause": "c",
             "impact": "i",
@@ -174,6 +176,7 @@ def test_ai_client_schema_validates_extended_fields(deepseek_client):
 
     # Valid result with extended fields
     valid = {
+        "generated_title": "Test AI Title",
         "summary": "s",
         "likely_cause": "c",
         "impact": "i",
@@ -204,6 +207,7 @@ def test_ai_client_schema_validates_extended_fields(deepseek_client):
 
     # Invalid list field type
     invalid_list = {
+        "generated_title": "Test AI Title",
         "summary": "s",
         "likely_cause": "c",
         "impact": "i",
@@ -224,6 +228,7 @@ def test_ai_client_schema_validates_extended_fields(deepseek_client):
 
     # Invalid string field type
     invalid_string = {
+        "generated_title": "Test AI Title",
         "summary": "s",
         "likely_cause": "c",
         "impact": "i",
@@ -247,6 +252,7 @@ def test_ai_client_schema_validates_extended_fields(deepseek_client):
 def test_ai_client_schema_allows_missing_optional_fields(deepseek_client):
     # Old-style result without extended fields should still validate
     minimal = {
+        "generated_title": "Test AI Title",
         "summary": "s",
         "likely_cause": "c",
         "impact": "i",

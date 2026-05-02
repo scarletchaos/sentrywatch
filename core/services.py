@@ -269,8 +269,12 @@ def build_telegram_message_context(issue, run):
     if run.public_report_token and settings.APP_BASE_URL:
         analysis_url = f"{settings.APP_BASE_URL.rstrip('/')}/reports/{run.public_report_token}/"
 
+    ai_title = result_json.get("generated_title", "")
+    display_title = ai_title if ai_title else issue.title
+
     return {
-        "title": _truncate(issue.title, 160),
+        "title": _truncate(display_title, 160),
+        "generated_title": _truncate(display_title, 160),
         "project": issue.project_slug,
         "level": issue.level,
         "environment": issue.environment,

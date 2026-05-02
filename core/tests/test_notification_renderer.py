@@ -155,6 +155,37 @@ def test_render_telegram_message_handles_compact_placeholders():
 
 
 @pytest.mark.django_db
+def test_render_telegram_message_uses_generated_title():
+    issue = SentryIssue.objects.create(
+        sentry_issue_id="24b",
+        project_slug="my-proj",
+        environment="PROD",
+        level="error",
+        title="Raw exception text from Sentry",
+        permalink="",
+    )
+    run = AnalysisRun.objects.create(
+        issue=issue,
+        result_json={
+            "generated_title": "AI generated incident title",
+            "likely_cause": "A bug",
+            "impact": "High",
+            "next_step": "Fix it",
+            "confidence": "high",
+        },
+        input_snapshot_json={"event_summary": {}},
+    )
+    template = NotificationTemplate.objects.get(key="telegram_issue_notification")
+    template.body_template = "Title: {{ generated_title }}\nCause: {{ likely_cause }}"
+    template.version = "gen-v1"
+    template.save()
+    text, version = render_telegram_message(issue, run)
+    assert "Title: AI generated incident title" in text
+    assert "Cause: A bug" in text
+    assert "Raw exception text" not in text
+
+
+@pytest.mark.django_db
 def test_format_telegram_message_uses_render():
     issue = SentryIssue.objects.create(
         sentry_issue_id="25",

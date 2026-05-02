@@ -37,6 +37,7 @@ class SentryIssueAdmin(admin.ModelAdmin):
         "status",
         "seeded",
         "notify_state",
+        "latest_ai_title",
         "created_at",
     )
     readonly_fields = (
@@ -45,6 +46,7 @@ class SentryIssueAdmin(admin.ModelAdmin):
         "latest_prompt_version",
         "latest_telegram_preview",
         "latest_report_link",
+        "latest_ai_title",
     )
     change_form_template = "admin/core/sentryissue/change_form.html"
 
@@ -159,6 +161,17 @@ class SentryIssueAdmin(admin.ModelAdmin):
         return mark_safe(f'<a href="{url}" target="_blank">{url}</a>')
 
     latest_report_link.short_description = "Latest Report Link"
+
+    def latest_ai_title(self, obj):
+        latest_run = obj.analysis_runs.filter(status="completed").first()
+        if not latest_run:
+            return "No completed analysis yet."
+        ai_title = latest_run.result_json.get("generated_title", "")
+        if ai_title:
+            return ai_title
+        return "No AI title available."
+
+    latest_ai_title.short_description = "Latest AI Title"
 
 
 @admin.register(AnalysisRun)

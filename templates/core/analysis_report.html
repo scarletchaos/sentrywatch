@@ -348,7 +348,10 @@
         <span class="badge badge-env">{{ issue.environment|default:"unknown"|upper }}</span>
         <span class="badge badge-project">{{ issue.project_slug|default:"unknown" }}</span>
       </div>
-      <h1>{{ issue.title|default:"Без названия" }}</h1>
+      <h1>{{ result.generated_title|default:issue.title|default:"Без названия" }}</h1>
+      {% if result.generated_title %}
+      <p style="margin-top: 8px; color: var(--text-dim); font-size: 14px;">{{ issue.title|default:"" }}</p>
+      {% endif %}
       <div class="hero-meta">
         <div class="meta-item">
           <span class="meta-label">ID ошибки</span>

@@ -1,6 +1,5 @@
-
-
 RICH_ANALYSIS_RESULT = {
+    "generated_title": "Падение при загрузке пользователей",
     "summary": "s",
     "likely_cause": "c",
     "impact": "i",
