@@ -273,3 +273,95 @@ def test_build_telegram_message_context_confidence_labels():
     context = build_telegram_message_context(issue, run)
     assert context["confidence"] == "unknown"
     assert context["confidence_raw"] == "unknown"
+
+
+@pytest.mark.django_db
+def test_build_telegram_message_context_includes_analysis_url():
+    from django.conf import settings
+
+    settings.APP_BASE_URL = "https://sentrywatch.moneyfesto.ru"
+    issue = SentryIssue.objects.create(
+        sentry_issue_id="28",
+        project_slug="my-proj",
+        environment="PROD",
+        level="error",
+        title="Title",
+        permalink="",
+    )
+    run = AnalysisRun.objects.create(
+        issue=issue,
+        result_json={
+            "likely_cause": "A bug",
+            "impact": "High",
+            "next_step": "Fix it",
+            "confidence": "high",
+        },
+        input_snapshot_json={"event_summary": {}},
+    )
+    context = build_telegram_message_context(issue, run)
+    assert "analysis_url" in context
+    assert str(run.public_report_token) in context["analysis_url"]
+    assert "https://sentrywatch.moneyfesto.ru/reports/" in context["analysis_url"]
+
+
+@pytest.mark.django_db
+def test_render_telegram_message_builtin_includes_analysis_link():
+    from django.conf import settings
+
+    settings.APP_BASE_URL = "https://sentrywatch.moneyfesto.ru"
+    issue = SentryIssue.objects.create(
+        sentry_issue_id="29",
+        project_slug="my-proj",
+        environment="PROD",
+        level="error",
+        title="Title",
+        permalink="https://sentry.io/issues/29/",
+    )
+    run = AnalysisRun.objects.create(
+        issue=issue,
+        result_json={
+            "likely_cause": "A bug",
+            "impact": "High",
+            "next_step": "Fix it",
+            "confidence": "high",
+        },
+        input_snapshot_json={"event_summary": {}},
+    )
+    text, version = render_telegram_message(issue, run)
+    assert "Open detailed analysis" in text
+    assert "Open in Sentry" in text
+    assert str(run.public_report_token) in text
+
+
+@pytest.mark.django_db
+def test_render_telegram_message_template_with_analysis_url():
+    from django.conf import settings
+
+    settings.APP_BASE_URL = "https://sentrywatch.moneyfesto.ru"
+    issue = SentryIssue.objects.create(
+        sentry_issue_id="30",
+        project_slug="my-proj",
+        environment="PROD",
+        level="error",
+        title="Title",
+        permalink="",
+    )
+    run = AnalysisRun.objects.create(
+        issue=issue,
+        result_json={
+            "likely_cause": "A bug",
+            "impact": "High",
+            "next_step": "Fix it",
+            "confidence": "high",
+        },
+        input_snapshot_json={"event_summary": {}},
+    )
+    NotificationTemplate.objects.create(
+        key="telegram_issue_notification",
+        version="url-v1",
+        body_template="{{ title }} — {{ analysis_url }}",
+        is_active=True,
+    )
+    text, version = render_telegram_message(issue, run)
+    assert "Title" in text
+    assert "https://sentrywatch.moneyfesto.ru/reports/" in text

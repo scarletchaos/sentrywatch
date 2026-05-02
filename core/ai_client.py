@@ -8,7 +8,11 @@ logger = logging.getLogger(__name__)
 
 
 class AIClientError(Exception):
-    pass
+    """Base exception for AI client errors."""
+
+    def __init__(self, message, is_transient=False):
+        super().__init__(message)
+        self.is_transient = is_transient
 
 
 class DeepSeekClient:
@@ -40,29 +44,37 @@ class DeepSeekClient:
             prompt_version = template.version
         else:
             system_prompt = (
-                "You are a helpful Sentry issue analyzer. Analyze the provided error data "
-                "and return ONLY valid JSON with no markdown formatting, no code blocks, "
-                "and no extra text."
+                "Ты эксперт по анализу ошибок Sentry. Анализируй предоставленные данные "
+                "и возвращай ТОЛЬКО валидный JSON без markdown, без блоков кода "
+                "и без лишнего текста. Все текстовые значения должны быть на русском языке."
             )
             schema = {
-                "summary": "string - brief description of the error",
-                "likely_cause": "string - most probable root cause",
-                "impact": "string - severity and scope of the issue",
-                "next_step": "string - recommended immediate action",
-                "confidence": "low|medium|high - your certainty level",
+                "summary": "string - краткое описание ошибки (1-2 предложения)",
+                "likely_cause": "string - наиболее вероятная причина (2-3 предложения)",
+                "impact": "string - серьезность и масштаб (2-3 предложения)",
+                "next_step": "string - рекомендуемое действие (1-2 предложения)",
+                "confidence": "low|medium|high - уровень уверенности",
+                "executive_summary": "string - обзор для нетехнических читателей (3-4 предложения)",
+                "technical_root_cause": "string - детальное техническое объяснение (4-6 предложений)",
+                "evidence": "list of strings - факты из данных, подтверждающие анализ (3-5 пунктов)",
+                "affected_scope": "string - какие части системы затронуты (2-3 предложения)",
+                "recommended_fix": "string - конкретное исправление (3-5 предложений)",
+                "verification_steps": "list of strings - шаги для проверки исправления (2-4 пункта)",
+                "monitoring_checks": "list of strings - метрики или алерты для наблюдения (2-4 пункта)",
             }
             user_prompt = (
-                "Analyze the following Sentry error data and return a JSON object "
-                "matching this exact schema:\n\n"
-                f"{json.dumps(schema, indent=2)}\n\n"
-                "Requirements:\n"
-                "- Be concise and factual\n"
-                "- Do not invent facts not present in the data\n"
-                "- Express uncertainty explicitly using the confidence field\n"
-                "- Return ONLY valid JSON, no markdown, no code blocks, no extra text\n\n"
-                f"Sentry data:\n{json.dumps(payload, indent=2)}"
+                "Проанализируй следующие данные об ошибке Sentry и верни JSON объект "
+                "соответствующий этой схеме:\n\n"
+                f"{json.dumps(schema, indent=2, ensure_ascii=False)}\n\n"
+                "Требования:\n"
+                "- Будь подробным и точным\n"
+                "- Не выдумывай факты, которых нет в данных\n"
+                "- Выражай неуверенность явно через поле confidence\n"
+                "- Все текстовые значения должны быть на русском языке\n"
+                "- Верни ТОЛЬКО валидный JSON, без markdown, без блоков кода, без лишнего текста\n\n"
+                f"Данные Sentry:\n{json.dumps(payload, indent=2, ensure_ascii=False)}"
             )
-            prompt_version = "builtin-v1"
+            prompt_version = "builtin-v2"
 
         return {
             "system_prompt": system_prompt,
@@ -80,7 +92,7 @@ class DeepSeekClient:
             ],
             "response_format": {"type": "json_object"},
             "temperature": 0.3,
-            "max_tokens": 800,
+            "max_tokens": 1600,
         }
 
         try:
@@ -88,28 +100,73 @@ class DeepSeekClient:
                 f"{self.base_url}/chat/completions",
                 headers=self.headers,
                 json=body,
-                timeout=30,
+                timeout=45,
             )
             response.raise_for_status()
-        except requests.exceptions.Timeout:
-            logger.error("AI request timed out")
-            raise AIClientError("Request failed")
-        except requests.exceptions.ConnectionError:
-            logger.error("AI request connection error")
-            raise AIClientError("Request failed")
+        except requests.exceptions.Timeout as exc:
+            logger.error("AI request timed out (timeout=45s): %s", exc)
+            raise AIClientError("Request failed: timeout", is_transient=True)
+        except requests.exceptions.ConnectionError as exc:
+            root = getattr(exc, "__cause__", None) or exc
+            logger.error(
+                "AI request connection error: %s (%s: %s)",
+                exc,
+                type(root).__name__,
+                root,
+            )
+            raise AIClientError("Request failed: connection", is_transient=True)
         except requests.exceptions.HTTPError:
             logger.error("AI request HTTP error: %s", response.status_code)
-            raise AIClientError(f"HTTP {response.status_code}")
+            # Retry on 5xx, fail fast on 4xx
+            is_transient = response.status_code >= 500
+            raise AIClientError(f"HTTP {response.status_code}", is_transient=is_transient)
 
         try:
             raw_content = response.json()["choices"][0]["message"]["content"]
             result = json.loads(raw_content)
         except (json.JSONDecodeError, KeyError) as e:
-            logger.warning("JSON parse failed, attempting repair: %s", e)
-            result = self._repair_json(context, raw_content if "raw_content" in dir() else "")
+            # Log diagnostic info before attempting recovery
+            finish_reason = response.json().get("choices", [{}])[0].get("finish_reason", "unknown")
+            content_preview = (raw_content[:500] + "...") if len(raw_content) > 500 else raw_content
+            logger.warning(
+                "JSON parse failed (finish_reason=%s, content_length=%d): %s. Preview: %s",
+                finish_reason,
+                len(raw_content),
+                e,
+                content_preview,
+            )
+            # Try extracting JSON from markdown fences or prose first
+            extracted = self._extract_json(raw_content)
+            if extracted is not None:
+                result = extracted
+            else:
+                result = self._repair_json(context, raw_content)
 
         self._validate_schema(result)
         return result, context["prompt_version"]
+
+    @staticmethod
+    def _extract_json(raw_content: str) -> dict | None:
+        """Try to extract valid JSON from markdown fences or raw text."""
+        # 1. Try stripping markdown code fences
+        stripped = raw_content.strip()
+        if stripped.startswith("```"):
+            # Remove first fence line
+            lines = stripped.split("\n", 1)
+            if len(lines) > 1:
+                stripped = lines[1]
+        if stripped.endswith("```"):
+            stripped = stripped[:-3].strip()
+        # 2. Find first '{' and last '}'
+        start = stripped.find("{")
+        end = stripped.rfind("}")
+        if start == -1 or end == -1 or end <= start:
+            return None
+        candidate = stripped[start : end + 1]
+        try:
+            return json.loads(candidate)
+        except json.JSONDecodeError:
+            return None
 
     def _repair_json(self, context: dict, bad_content: str) -> dict:
         repair_body = {
@@ -124,13 +181,17 @@ class DeepSeekClient:
                     "role": "user",
                     "content": (
                         "The previous response was not valid JSON. "
-                        "Return ONLY valid JSON matching the schema."
+                        "Here is the raw response content:\n\n"
+                        f"{bad_content}\n\n"
+                        "Return ONLY valid JSON matching the schema. "
+                        "Fix any syntax errors, truncate gracefully if needed, "
+                        "and ensure the output is pure JSON with no markdown or extra text."
                     ),
                 },
             ],
             "response_format": {"type": "json_object"},
             "temperature": 0.3,
-            "max_tokens": 800,
+            "max_tokens": 1600,
         }
 
         try:
@@ -138,24 +199,55 @@ class DeepSeekClient:
                 f"{self.base_url}/chat/completions",
                 headers=self.headers,
                 json=repair_body,
-                timeout=30,
+                timeout=45,
             )
             response.raise_for_status()
             raw_content = response.json()["choices"][0]["message"]["content"]
             return json.loads(raw_content)
         except (requests.exceptions.RequestException, json.JSONDecodeError, KeyError) as e:
             logger.error("JSON repair failed: %s", e)
-            raise AIClientError("JSON parse failed after repair")
+            raise AIClientError("JSON parse failed after repair", is_transient=False)
 
     def _validate_schema(self, result: dict) -> None:
-        required_keys = {"summary", "likely_cause", "impact", "next_step", "confidence"}
+        required_keys = {
+            "summary",
+            "likely_cause",
+            "impact",
+            "next_step",
+            "confidence",
+            "executive_summary",
+            "technical_root_cause",
+            "evidence",
+            "affected_scope",
+            "recommended_fix",
+            "verification_steps",
+            "monitoring_checks",
+        }
         missing = required_keys - set(result.keys())
         if missing:
-            raise AIClientError(f"Schema invalid: missing keys {missing}")
+            raise AIClientError(f"Schema invalid: missing keys {missing}", is_transient=False)
 
         valid_confidence = {"low", "medium", "high"}
         if result.get("confidence") not in valid_confidence:
             raise AIClientError(
                 f"Schema invalid: confidence must be one of {valid_confidence}, "
-                f"got {result.get('confidence')!r}"
+                f"got {result.get('confidence')!r}",
+                is_transient=False,
             )
+
+        # Validate list fields
+        list_fields = {"evidence", "verification_steps", "monitoring_checks"}
+        for key in list_fields:
+            if not isinstance(result.get(key), list):
+                raise AIClientError(f"Schema invalid: {key} must be a list", is_transient=False)
+
+        # Validate string fields
+        string_fields = {
+            "executive_summary",
+            "technical_root_cause",
+            "affected_scope",
+            "recommended_fix",
+        }
+        for key in string_fields:
+            if not isinstance(result.get(key), str):
+                raise AIClientError(f"Schema invalid: {key} must be a string", is_transient=False)

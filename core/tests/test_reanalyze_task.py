@@ -27,7 +27,7 @@ def mock_deepseek_client():
         instance.build_prompt_context.return_value = {
             "system_prompt": "sys",
             "user_prompt": "user",
-            "prompt_version": "builtin-v1",
+            "prompt_version": "builtin-v2",
         }
         yield instance
 
@@ -68,8 +68,15 @@ def test_reanalyze_sentry_issue_existing(mock_sentry_client, mock_deepseek_clien
             "impact": "i",
             "next_step": "n",
             "confidence": "high",
+            'executive_summary': 'exec',
+            'technical_root_cause': 'tech',
+            'evidence': ['e1'],
+            'affected_scope': 'scope',
+            'recommended_fix': 'fix',
+            'verification_steps': ['v1'],
+            'monitoring_checks': ['m1'],
         },
-        "builtin-v1",
+        "builtin-v2",
     )
 
     reanalyze_sentry_issue("200", trigger="admin_reanalyze", send_notification=False)
@@ -119,8 +126,15 @@ def test_reanalyze_sentry_issue_sends_notification(
             "impact": "i",
             "next_step": "n",
             "confidence": "high",
+            'executive_summary': 'exec',
+            'technical_root_cause': 'tech',
+            'evidence': ['e1'],
+            'affected_scope': 'scope',
+            'recommended_fix': 'fix',
+            'verification_steps': ['v1'],
+            'monitoring_checks': ['m1'],
         },
-        "builtin-v1",
+        "builtin-v2",
     )
 
     reanalyze_sentry_issue("201", trigger="admin_reanalyze", send_notification=True)
@@ -163,8 +177,15 @@ def test_reanalyze_sentry_issue_no_notification_in_shadow_mode(
             "impact": "i",
             "next_step": "n",
             "confidence": "high",
+            'executive_summary': 'exec',
+            'technical_root_cause': 'tech',
+            'evidence': ['e1'],
+            'affected_scope': 'scope',
+            'recommended_fix': 'fix',
+            'verification_steps': ['v1'],
+            'monitoring_checks': ['m1'],
         },
-        "builtin-v1",
+        "builtin-v2",
     )
 
     reanalyze_sentry_issue("202", trigger="admin_reanalyze", send_notification=True)
@@ -204,8 +225,15 @@ def test_reanalyze_sentry_issue_updates_mutable_fields(mock_sentry_client, mock_
             "impact": "i",
             "next_step": "n",
             "confidence": "high",
+            'executive_summary': 'exec',
+            'technical_root_cause': 'tech',
+            'evidence': ['e1'],
+            'affected_scope': 'scope',
+            'recommended_fix': 'fix',
+            'verification_steps': ['v1'],
+            'monitoring_checks': ['m1'],
         },
-        "builtin-v1",
+        "builtin-v2",
     )
 
     reanalyze_sentry_issue("203", trigger="admin_reanalyze", send_notification=False)

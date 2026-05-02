@@ -40,6 +40,7 @@ class SentryIssueAdmin(admin.ModelAdmin):
         "telegram_sent_at",
         "latest_prompt_version",
         "latest_telegram_preview",
+        "latest_report_link",
     )
     change_form_template = "admin/core/sentryissue/change_form.html"
 
@@ -122,6 +123,17 @@ class SentryIssueAdmin(admin.ModelAdmin):
 
     latest_prompt_version.short_description = "Latest Prompt Version"
 
+    def latest_report_link(self, obj):
+        latest_run = obj.analysis_runs.filter(status="completed").first()
+        if not latest_run or not latest_run.public_report_token:
+            return "No completed analysis yet."
+        from django.conf import settings
+
+        url = f"{settings.APP_BASE_URL.rstrip('/')}/reports/{latest_run.public_report_token}/"
+        return mark_safe(f'<a href="{url}" target="_blank">{url}</a>')
+
+    latest_report_link.short_description = "Latest Report Link"
+
 
 @admin.register(AnalysisRun)
 class AnalysisRunAdmin(admin.ModelAdmin):
@@ -130,6 +142,7 @@ class AnalysisRunAdmin(admin.ModelAdmin):
     search_fields = ("issue__sentry_issue_id", "issue__title")
     readonly_fields = (
         "telegram_preview",
+        "public_report_link",
         "created_at",
         "updated_at",
     )
@@ -167,6 +180,16 @@ class AnalysisRunAdmin(admin.ModelAdmin):
         )
 
     telegram_preview.short_description = "Telegram Preview"
+
+    def public_report_link(self, obj):
+        if not obj.public_report_token:
+            return "No report token."
+        from django.conf import settings
+
+        url = f"{settings.APP_BASE_URL.rstrip('/')}/reports/{obj.public_report_token}/"
+        return mark_safe(f'<a href="{url}" target="_blank">{url}</a>')
+
+    public_report_link.short_description = "Public Report Link"
 
 
 @admin.register(NotificationTemplate)

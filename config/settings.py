@@ -168,6 +168,7 @@ CELERY_RESULT_SERIALIZER = "json"
 
 
 # Project-specific settings
+APP_BASE_URL = os.environ.get("APP_BASE_URL", "")
 SENTRY_BASE_URL = os.environ.get("SENTRY_BASE_URL", "")
 SENTRY_API_TOKEN = os.environ.get("SENTRY_API_TOKEN", "")
 SENTRY_ORG_SLUG = os.environ.get("SENTRY_ORG_SLUG", "")

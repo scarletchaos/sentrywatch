@@ -1,3 +1,5 @@
+import uuid
+
 from django.db import models
 
 
@@ -38,6 +40,9 @@ class SentryIssue(models.Model):
 
 class AnalysisRun(models.Model):
     issue = models.ForeignKey(SentryIssue, on_delete=models.CASCADE, related_name="analysis_runs")
+    public_report_token = models.UUIDField(
+        default=uuid.uuid4, editable=False, unique=True, db_index=True
+    )
     trigger = models.CharField(max_length=64, blank=True)
     delivery_mode = models.CharField(max_length=32, blank=True)
     status = models.CharField(max_length=32, default="pending")
@@ -151,6 +156,7 @@ class NotificationTemplate(models.Model):
                 "confidence",
                 "confidence_raw",
                 "permalink",
+                "analysis_url",
             }
             unknown = found - allowed
             if unknown:

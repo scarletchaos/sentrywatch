@@ -45,8 +45,8 @@ def test_ai_client_builtin_fallback():
     client = DeepSeekClient()
     payload = {"issue_id": "1", "title": "Test"}
     context = client.build_prompt_context(payload)
-    assert context["prompt_version"] == "builtin-v1"
-    assert "Sentry issue analyzer" in context["system_prompt"]
+    assert context["prompt_version"] == "builtin-v2"
+    assert "эксперт по анализу ошибок Sentry" in context["system_prompt"]
     assert json.dumps(payload, indent=2) in context["user_prompt"]
 
 
@@ -87,6 +87,20 @@ def test_ai_client_analyze_returns_version(deepseek_client):
             "impact": "i",
             "next_step": "n",
             "confidence": "high",
+            "executive_summary": "exec",
+            "technical_root_cause": "tech",
+            "evidence": ["e1"],
+            "affected_scope": "scope",
+            "recommended_fix": "fix",
+            "verification_steps": ["v1"],
+            "monitoring_checks": ["m1"],
+            "executive_summary": "exec",
+            "technical_root_cause": "tech",
+            "evidence": ["e1"],
+            "affected_scope": "scope",
+            "recommended_fix": "fix",
+            "verification_steps": ["v1"],
+            "monitoring_checks": ["m1"],
         }
     )
     responses.add(
@@ -98,7 +112,7 @@ def test_ai_client_analyze_returns_version(deepseek_client):
 
     result, version = deepseek_client.analyze_issue({"issue_id": "1"})
     assert result["confidence"] == "high"
-    assert version == "builtin-v1"
+    assert version == "builtin-v2"
     assert isinstance(result, dict)
     assert isinstance(version, str)
 
@@ -137,6 +151,13 @@ def test_task_stores_prompt_version(mock_deepseek_client, mock_sentry_client):
             "impact": "i",
             "next_step": "n",
             "confidence": "high",
+            "executive_summary": "exec",
+            "technical_root_cause": "tech",
+            "evidence": ["e1"],
+            "affected_scope": "scope",
+            "recommended_fix": "fix",
+            "verification_steps": ["v1"],
+            "monitoring_checks": ["m1"],
         },
         "v2",
     )
@@ -147,3 +168,98 @@ def test_task_stores_prompt_version(mock_deepseek_client, mock_sentry_client):
     run = AnalysisRun.objects.get(issue=issue)
     assert run.prompt_version == "v2"
     assert run.status == "completed"
+
+
+@pytest.mark.django_db
+def test_ai_client_schema_validates_extended_fields(deepseek_client):
+    from core.ai_client import AIClientError
+
+    # Valid result with extended fields
+    valid = {
+        "summary": "s",
+        "likely_cause": "c",
+        "impact": "i",
+        "next_step": "n",
+        "confidence": "high",
+        "executive_summary": "exec",
+        "technical_root_cause": "tech",
+        "evidence": ["e1"],
+        "affected_scope": "scope",
+        "recommended_fix": "fix",
+        "verification_steps": ["v1"],
+        "monitoring_checks": ["m1"],
+        "executive_summary": "exec",
+        "technical_root_cause": "tech",
+        "evidence": ["e1", "e2"],
+        "affected_scope": "scope",
+        "recommended_fix": "fix",
+        "verification_steps": ["v1"],
+        "monitoring_checks": ["m1"],
+    }
+    deepseek_client._validate_schema(valid)  # should not raise
+
+    # Missing required field still fails
+    invalid = {"summary": "s", "confidence": "high"}
+    with pytest.raises(AIClientError) as exc_info:
+        deepseek_client._validate_schema(invalid)
+    assert "missing keys" in str(exc_info.value)
+
+    # Invalid list field type
+    invalid_list = {
+        "summary": "s",
+        "likely_cause": "c",
+        "impact": "i",
+        "next_step": "n",
+        "confidence": "high",
+        "executive_summary": "exec",
+        "technical_root_cause": "tech",
+        "evidence": ["e1"],
+        "affected_scope": "scope",
+        "recommended_fix": "fix",
+        "verification_steps": ["v1"],
+        "monitoring_checks": ["m1"],
+        "evidence": "not a list",
+    }
+    with pytest.raises(AIClientError) as exc_info:
+        deepseek_client._validate_schema(invalid_list)
+    assert "evidence must be a list" in str(exc_info.value)
+
+    # Invalid string field type
+    invalid_string = {
+        "summary": "s",
+        "likely_cause": "c",
+        "impact": "i",
+        "next_step": "n",
+        "confidence": "high",
+        "executive_summary": "exec",
+        "technical_root_cause": "tech",
+        "evidence": ["e1"],
+        "affected_scope": "scope",
+        "recommended_fix": "fix",
+        "verification_steps": ["v1"],
+        "monitoring_checks": ["m1"],
+        "executive_summary": 123,
+    }
+    with pytest.raises(AIClientError) as exc_info:
+        deepseek_client._validate_schema(invalid_string)
+    assert "executive_summary must be a string" in str(exc_info.value)
+
+
+@pytest.mark.django_db
+def test_ai_client_schema_allows_missing_optional_fields(deepseek_client):
+    # Old-style result without extended fields should still validate
+    minimal = {
+        "summary": "s",
+        "likely_cause": "c",
+        "impact": "i",
+        "next_step": "n",
+        "confidence": "high",
+        "executive_summary": "exec",
+        "technical_root_cause": "tech",
+        "evidence": ["e1"],
+        "affected_scope": "scope",
+        "recommended_fix": "fix",
+        "verification_steps": ["v1"],
+        "monitoring_checks": ["m1"],
+    }
+    deepseek_client._validate_schema(minimal)  # should not raise

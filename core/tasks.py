@@ -1,5 +1,7 @@
 import logging
+import random
 
+import requests
 from celery import shared_task
 from django.conf import settings
 from django.utils import timezone
@@ -31,6 +33,13 @@ from .services import (
 from .telegram_client import TelegramClient, TelegramClientError
 
 logger = logging.getLogger(__name__)
+
+
+def _retry_countdown(retry_attempt):
+    """Exponential backoff with jitter: 60, 120, 240 + random 0-30s."""
+    base = 60 * (2**retry_attempt)
+    jitter = random.randint(0, 30)
+    return base + jitter
 
 
 @shared_task(bind=True, max_retries=3, default_retry_delay=60)
@@ -91,6 +100,20 @@ def process_sentry_issue(self, issue_id, source="webhook", seeded=False, trigger
         run.result_json = result
         run.save()
     except AIClientError as exc:
+        if exc.is_transient and self.request.retries < self.max_retries:
+            countdown = _retry_countdown(self.request.retries)
+            logger.warning(
+                "AI analysis transient failure for issue %s (attempt %d/%d, retry in %ds): %s",
+                issue_id,
+                self.request.retries + 1,
+                self.max_retries + 1,
+                countdown,
+                exc,
+            )
+            run.status = ANALYSIS_STATUS_FAILED
+            run.error_summary = str(exc)
+            run.save()
+            raise self.retry(exc=exc, countdown=countdown)
         logger.error("AI analysis failed for issue %s: %s", issue_id, exc)
         run.status = ANALYSIS_STATUS_FAILED
         run.error_summary = str(exc)
@@ -109,6 +132,26 @@ def reanalyze_sentry_issue(
     self, sentry_issue_id, trigger="admin_reanalyze", send_notification=False
 ):
     """Re-analyze an existing Sentry issue from admin or manual trigger."""
+    # Dedupe: skip if a non-retry task (fresh request) when another
+    # pending/in-progress analysis exists for the same issue.
+    if self.request.retries == 0:
+        recent_active = (
+            AnalysisRun.objects.filter(
+                issue__sentry_issue_id=sentry_issue_id,
+                status__in=[ANALYSIS_STATUS_PENDING, ANALYSIS_STATUS_FAILED],
+            )
+            .order_by("-id")
+            .first()
+        )
+        if recent_active:
+            logger.info(
+                "Reanalyze deduped for issue %s: recent run %s status=%s",
+                sentry_issue_id,
+                recent_active.id,
+                recent_active.status,
+            )
+            return
+
     client = SentryClient()
 
     issue_detail = client.get_issue_detail(sentry_issue_id)
@@ -163,6 +206,20 @@ def reanalyze_sentry_issue(
         run.result_json = result
         run.save()
     except AIClientError as exc:
+        if exc.is_transient and self.request.retries < self.max_retries:
+            countdown = _retry_countdown(self.request.retries)
+            logger.warning(
+                "Reanalyze AI transient failure for issue %s (attempt %d/%d, retry in %ds): %s",
+                sentry_issue_id,
+                self.request.retries + 1,
+                self.max_retries + 1,
+                countdown,
+                exc,
+            )
+            run.status = ANALYSIS_STATUS_FAILED
+            run.error_summary = str(exc)
+            run.save()
+            raise self.retry(exc=exc, countdown=countdown)
         logger.error("Reanalyze AI failed for issue %s: %s", sentry_issue_id, exc)
         run.status = ANALYSIS_STATUS_FAILED
         run.error_summary = str(exc)
@@ -201,6 +258,35 @@ def poll_sentry_issues():
 
     if next_cursor is None:
         logger.info("Poll cycle complete")
+
+
+@shared_task
+def probe_ai_connection():
+    """Run a tiny authenticated POST from the worker to verify AI connectivity."""
+    from .ai_client import DeepSeekClient
+
+    client = DeepSeekClient()
+    body = {
+        "model": client.model,
+        "messages": [
+            {"role": "system", "content": "Return only JSON."},
+            {"role": "user", "content": 'Return {"ok":true}'},
+        ],
+        "response_format": {"type": "json_object"},
+        "max_tokens": 32,
+    }
+    try:
+        response = requests.post(
+            f"{client.base_url}/chat/completions",
+            headers=client.headers,
+            json=body,
+            timeout=45,
+        )
+        response.raise_for_status()
+        raw = response.json()["choices"][0]["message"]["content"]
+        logger.info("AI probe OK: status=%s content=%s", response.status_code, raw)
+    except Exception as exc:
+        logger.error("AI probe FAILED: %s %s", type(exc).__name__, exc)
 
 
 @shared_task(bind=True, max_retries=3, default_retry_delay=30)

@@ -265,6 +265,10 @@ def build_telegram_message_context(issue, run):
     confidence_raw = result_json.get("confidence", "") or ""
     confidence = CONFIDENCE_LABELS_RU.get(confidence_raw, confidence_raw)
 
+    analysis_url = ""
+    if run.public_report_token and settings.APP_BASE_URL:
+        analysis_url = f"{settings.APP_BASE_URL.rstrip('/')}/reports/{run.public_report_token}/"
+
     return {
         "title": _truncate(issue.title, 160),
         "project": issue.project_slug,
@@ -278,6 +282,7 @@ def build_telegram_message_context(issue, run):
         "confidence": confidence,
         "confidence_raw": confidence_raw,
         "permalink": issue.permalink,
+        "analysis_url": analysis_url,
     }
 
 
@@ -345,6 +350,9 @@ def render_telegram_message(issue, run):
             f"<b>Confidence:</b> <code>{html.escape(confidence)}</code>",
         ]
     )
+
+    if context["analysis_url"]:
+        lines.append(f'<a href="{html.escape(context["analysis_url"])}">Open detailed analysis</a>')
 
     if context["permalink"]:
         lines.append(f'<a href="{html.escape(context["permalink"])}">Open in Sentry</a>')

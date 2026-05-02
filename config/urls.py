@@ -17,9 +17,10 @@ Including another URLconf
 from django.contrib import admin
 from django.urls import path
 
-from core.views import sentry_webhook
+from core.views import analysis_report, sentry_webhook
 
 urlpatterns = [
     path("admin/", admin.site.urls),
     path("webhook/sentry/", sentry_webhook, name="sentry_webhook"),
+    path("reports/<uuid:token>/", analysis_report, name="analysis_report"),
 ]

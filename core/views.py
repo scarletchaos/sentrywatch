@@ -2,11 +2,12 @@ import json
 import logging
 
 from django.conf import settings
-from django.http import HttpResponseForbidden, JsonResponse
+from django.http import HttpResponseForbidden, HttpResponseNotFound, JsonResponse
+from django.shortcuts import render
 from django.views.decorators.csrf import csrf_exempt
 
-from .constants import SOURCE_WEBHOOK, TRIGGER_NEW_ISSUE
-from .models import WebhookReceipt
+from .constants import ANALYSIS_STATUS_COMPLETED, SOURCE_WEBHOOK, TRIGGER_NEW_ISSUE
+from .models import AnalysisRun, WebhookReceipt
 from .services import compute_payload_hash, extract_issue_webhook_payload, verify_sentry_signature
 from .tasks import process_sentry_issue
 
@@ -72,3 +73,25 @@ def sentry_webhook(request):
     except Exception:
         logger.exception("Unexpected error in sentry_webhook")
         return JsonResponse({"error": "Internal error"}, status=500)
+
+
+def analysis_report(request, token):
+    """Render a public HTML report for a completed analysis run."""
+    try:
+        run = AnalysisRun.objects.select_related("issue").get(public_report_token=token)
+    except AnalysisRun.DoesNotExist:
+        return HttpResponseNotFound("Report not found.")
+
+    if run.status != ANALYSIS_STATUS_COMPLETED:
+        return HttpResponseNotFound("Report not available yet.")
+
+    return render(
+        request,
+        "core/analysis_report.html",
+        {
+            "issue": run.issue,
+            "run": run,
+            "result": run.result_json or {},
+            "input_snapshot": run.input_snapshot_json or {},
+        },
+    )

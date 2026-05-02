@@ -65,6 +65,13 @@ def test_deepseek_client_analyze_issue(deepseek_client):
             "impact": "i",
             "next_step": "n",
             "confidence": "high",
+            'executive_summary': 'exec',
+            'technical_root_cause': 'tech',
+            'evidence': ['e1'],
+            'affected_scope': 'scope',
+            'recommended_fix': 'fix',
+            'verification_steps': ['v1'],
+            'monitoring_checks': ['m1'],
         }
     )
     responses.add(
@@ -76,7 +83,7 @@ def test_deepseek_client_analyze_issue(deepseek_client):
 
     result, version = deepseek_client.analyze_issue({"issue_id": "1"})
     assert result["confidence"] == "high"
-    assert version == "builtin-v1"
+    assert version == "builtin-v2"
 
 
 @pytest.mark.django_db
@@ -91,6 +98,13 @@ def test_deepseek_client_invalid_json_repair(deepseek_client):
             "impact": "i",
             "next_step": "n",
             "confidence": "medium",
+            'executive_summary': 'exec',
+            'technical_root_cause': 'tech',
+            'evidence': ['e1'],
+            'affected_scope': 'scope',
+            'recommended_fix': 'fix',
+            'verification_steps': ['v1'],
+            'monitoring_checks': ['m1'],
         }
     )
 
@@ -109,7 +123,7 @@ def test_deepseek_client_invalid_json_repair(deepseek_client):
 
     result, version = deepseek_client.analyze_issue({"issue_id": "1"})
     assert result["confidence"] == "medium"
-    assert version == "builtin-v1"
+    assert version == "builtin-v2"
 
 
 @pytest.mark.django_db
