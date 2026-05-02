@@ -100,7 +100,7 @@ class DeepSeekClient:
                 f"{self.base_url}/chat/completions",
                 headers=self.headers,
                 json=body,
-                timeout=45,
+                timeout=90,
             )
             response.raise_for_status()
         except requests.exceptions.Timeout as exc:
@@ -195,7 +195,7 @@ class DeepSeekClient:
                 f"{self.base_url}/chat/completions",
                 headers=self.headers,
                 json=repair_body,
-                timeout=45,
+                timeout=90,
             )
             response.raise_for_status()
             raw_content = response.json()["choices"][0]["message"]["content"]
