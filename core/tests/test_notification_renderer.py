@@ -302,7 +302,7 @@ def test_build_telegram_message_context_confidence_labels():
 def test_build_telegram_message_context_includes_analysis_url():
     from django.conf import settings
 
-    settings.APP_BASE_URL = "https://sentrywatch.moneyfesto.ru"
+    settings.APP_BASE_URL = "https://app.example.com"
     issue = SentryIssue.objects.create(
         sentry_issue_id="28",
         project_slug="my-proj",
@@ -324,14 +324,14 @@ def test_build_telegram_message_context_includes_analysis_url():
     context = build_telegram_message_context(issue, run)
     assert "analysis_url" in context
     assert str(run.public_report_token) in context["analysis_url"]
-    assert "https://sentrywatch.moneyfesto.ru/reports/" in context["analysis_url"]
+    assert "https://app.example.com/reports/" in context["analysis_url"]
 
 
 @pytest.mark.django_db
 def test_render_telegram_message_builtin_includes_analysis_link():
     from django.conf import settings
 
-    settings.APP_BASE_URL = "https://sentrywatch.moneyfesto.ru"
+    settings.APP_BASE_URL = "https://app.example.com"
     issue = SentryIssue.objects.create(
         sentry_issue_id="29",
         project_slug="my-proj",
@@ -360,7 +360,7 @@ def test_render_telegram_message_builtin_includes_analysis_link():
 def test_render_telegram_message_template_with_analysis_url():
     from django.conf import settings
 
-    settings.APP_BASE_URL = "https://sentrywatch.moneyfesto.ru"
+    settings.APP_BASE_URL = "https://app.example.com"
     issue = SentryIssue.objects.create(
         sentry_issue_id="30",
         project_slug="my-proj",
@@ -385,4 +385,4 @@ def test_render_telegram_message_template_with_analysis_url():
     template.save()
     text, version = render_telegram_message(issue, run)
     assert "Title" in text
-    assert "https://sentrywatch.moneyfesto.ru/reports/" in text
+    assert "https://app.example.com/reports/" in text

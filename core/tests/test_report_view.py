@@ -7,7 +7,7 @@ from core.models import AnalysisRun, SentryIssue
 
 @pytest.mark.django_db
 def test_report_view_valid_token(client):
-    settings.APP_BASE_URL = "https://sentrywatch.moneyfesto.ru"
+    settings.APP_BASE_URL = "https://app.example.com"
     issue = SentryIssue.objects.create(
         sentry_issue_id="500",
         project_slug="proj",
@@ -64,7 +64,7 @@ def test_report_view_incomplete_run(client):
 
 @pytest.mark.django_db
 def test_report_view_escapes_html(client):
-    settings.APP_BASE_URL = "https://sentrywatch.moneyfesto.ru"
+    settings.APP_BASE_URL = "https://app.example.com"
     issue = SentryIssue.objects.create(
         sentry_issue_id="502",
         project_slug="proj",
