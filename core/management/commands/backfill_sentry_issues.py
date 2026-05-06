@@ -5,22 +5,27 @@ from django.core.management.base import BaseCommand
 
 from ...constants import NOTIFY_STATE_SUPPRESSED, SOURCE_BACKFILL
 from ...sentry_client import SentryClient
-from ...services import normalize_issue, upsert_issue_from_normalized
+from ...services import (
+    extract_environment,
+    is_prod_environment,
+    normalize_issue,
+    upsert_issue_from_normalized,
+)
 
 logger = logging.getLogger(__name__)
 
 
 class Command(BaseCommand):
-    help = "Backfill unresolved and recent PROD Sentry issues into local DB with seeded=True"
+    help = "Backfill unresolved and recent configured production Sentry issues into local DB"
 
     def handle(self, *args, **options):
         client = SentryClient()
         days = getattr(settings, "SENTRY_BACKFILL_DAYS", 7)
 
-        logger.info("Starting backfill: unresolved + last %sd PROD issues", days)
+        logger.info("Starting backfill: unresolved + last %sd configured production issues", days)
 
-        unresolved = client.list_unresolved_issues(environment="PROD", limit=100)
-        recent = client.list_recent_issues(environment="PROD", days=days, limit=100)
+        unresolved = client.list_unresolved_issues(limit=100)
+        recent = client.list_recent_issues(days=days, limit=100)
 
         issue_ids = set()
         for issue in unresolved + recent:
@@ -35,9 +40,14 @@ class Command(BaseCommand):
                 logger.warning("Failed to fetch detail for issue %s, skipping", issue_id)
                 continue
 
-            event = client.get_representative_event(issue_id, environment="PROD")
+            event = client.get_representative_event(issue_id)
             if event is None:
                 logger.warning("Failed to fetch event for issue %s, skipping", issue_id)
+                continue
+
+            env = extract_environment(event)
+            if not is_prod_environment(env):
+                logger.info("Skipping non-prod backfill issue %s (env=%s)", issue_id, env)
                 continue
 
             normalized = normalize_issue(issue_detail, event, SOURCE_BACKFILL)

@@ -52,7 +52,7 @@ def process_sentry_issue(self, issue_id, source="webhook", seeded=False, trigger
         logger.warning("Failed to fetch issue detail for %s", issue_id)
         return
 
-    event = client.get_representative_event(issue_id, environment="PROD")
+    event = client.get_representative_event(issue_id)
     if event is None:
         logger.warning("Failed to fetch representative event for issue %s", issue_id)
         return
@@ -142,7 +142,7 @@ def reanalyze_sentry_issue(
         logger.warning("Reanalyze: failed to fetch issue detail for %s", sentry_issue_id)
         return
 
-    event = client.get_representative_event(sentry_issue_id, environment="PROD")
+    event = client.get_representative_event(sentry_issue_id)
     if event is None:
         logger.warning(
             "Reanalyze: failed to fetch representative event for issue %s", sentry_issue_id
@@ -258,9 +258,7 @@ def poll_sentry_issues():
         name="issues_poll", defaults={"cursor_value": ""}
     )
 
-    results, next_cursor = client.list_issues(
-        environment="PROD", cursor=cursor.cursor_value or None, limit=25
-    )
+    results, next_cursor = client.list_issues(cursor=cursor.cursor_value or None, limit=25)
 
     for issue in results:
         process_sentry_issue.delay(
